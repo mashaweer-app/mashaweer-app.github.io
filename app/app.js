@@ -79,7 +79,7 @@ function authView(mode = 'login', pre = {}) {
      <label>كلمة السر (٨ حروف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="new-password">
      <div id="codebox" style="display:none"><label>كود التحقق اللي وصلك على البريد</label><input id="cd" inputmode="numeric" dir="ltr" maxlength="6"></div>
      <button class="btn" id="go">إرسال كود التحقق</button>`}
-   ${CFG.GOOGLE_CLIENT_ID ? '<div class="or">أو</div><div id="gbtn" style="display:flex;justify-content:center"></div>' : ''}
+   ${CFG.GOOGLE_CLIENT_ID && location.protocol !== 'file:' ? '<div class="or">أو</div><div id="gbtn" style="display:flex;justify-content:center"></div>' : ''}
   </div></div>`;
   $app.querySelectorAll('#am button').forEach(b => b.onclick = () => authView(b.dataset.m));
   const v = i => (document.getElementById(i)?.value || '').trim();
@@ -92,7 +92,7 @@ function authView(mode = 'login', pre = {}) {
       go(api('/auth/signup', {name: v('nm'), phone: v('ph'), email: v('em'), password: document.getElementById('pw').value, code: v('cd')}), r => done(r));
     };
   }
-  if (CFG.GOOGLE_CLIENT_ID) loadGoogle();
+  if (CFG.GOOGLE_CLIENT_ID && location.protocol !== 'file:') loadGoogle();
 }
 function done(r) { S.token = r.token; S.user = r.user; save(); tab = 'home'; r.needsPhone ? phoneView() : route(); }
 function loadGoogle() {
@@ -224,4 +224,16 @@ function startGps() {
 }
 function stopGps() { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; }
 
+function checkUpdate() {
+  const SITE = 'https://mashaweer-app.github.io';
+  fetch(SITE + '/version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
+    if (!(v.versionCode > (CFG.CODE || 0)) || document.getElementById('upd')) return;
+    const isApk = location.protocol === 'file:';
+    const b = document.createElement('div'); b.id = 'upd';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#F5A623;color:#14284B;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-weight:bold;font-family:inherit';
+    b.innerHTML = '<span>فيه تحديث جديد متاح الآن (' + v.version + ')</span><a style="background:#14284B;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none" href="' + (isApk ? SITE + '/' : 'javascript:location.reload()') + '">' + (isApk ? 'حدّث الآن' : 'تحديث') + '</a>';
+    document.body.appendChild(b);
+  }).catch(() => {});
+}
+checkUpdate(); setInterval(checkUpdate, 600000);
 splash();
