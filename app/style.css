@@ -50,3 +50,22 @@ textarea{min-height:70px}
 .authbox{padding:28px 18px;text-align:center;color:#fff}.authbox h1{margin:0;font-size:38px}.authbox .tag{color:var(--orange);margin:4px 0 18px}
 .authbox .card{color:var(--ink);text-align:right}.or{text-align:center;color:var(--mut);margin:14px 0 8px;font-size:13px}
 .dc{color:#1b2437;margin-top:10px}
+
+.roles{margin-top:14px;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:6px}
+.roles button{border:2px solid #dde2ea;background:#fff;border-radius:16px;padding:14px 6px;font-family:inherit;color:var(--ink);display:flex;flex-direction:column;align-items:center;gap:4px}
+.roles button svg{width:34px;height:34px;color:var(--navy);fill:var(--navy)}.roles b{font-size:17px}.roles span{font-size:11px;color:var(--mut)}
+.roles button.on{border-color:var(--orange);background:#fff7e6;box-shadow:0 0 0 3px rgba(245,166,35,.25)}
+#drawer{position:absolute;inset:0;z-index:20;display:flex}
+#drawer .dbg{position:absolute;inset:0;background:rgba(0,0,0,.45)}
+#drawer .dpn{position:relative;margin-right:0;width:78%;max-width:320px;background:#fff;height:100%;overflow-y:auto;animation:sl .2s ease-out;padding-bottom:20px}
+@keyframes sl{from{transform:translateX(100%)}to{transform:none}}
+#drawer{justify-content:flex-start}
+.dhd{background:var(--navy);color:#fff;padding:22px 16px;display:flex;flex-direction:column;gap:4px;align-items:flex-start}.dhd b{font-size:20px}.dhd small{opacity:.8}
+#drawer .dpn>button{width:100%;display:flex;align-items:center;gap:14px;padding:15px 18px;background:none;border:0;border-bottom:1px solid #eef0f5;font:600 15px inherit;font-family:inherit;color:var(--ink);text-align:right}
+#drawer .dpn>button svg{color:var(--navy)}
+.doc h3{margin-top:0}.doc p,.doc li{line-height:1.9;font-size:15px}.doc ul,.doc ol{padding-right:20px;margin:6px 0}
+
+.bdg{position:absolute;top:0;right:0;min-width:16px;height:16px;border-radius:8px;background:var(--red);color:#fff;font:700 10px sans-serif;display:flex;align-items:center;justify-content:center;padding:0 3px}
+
+.ptr{position:absolute;top:56px;left:50%;margin-left:-60px;width:120px;text-align:center;background:#fff;color:var(--navy);font:700 13px inherit;font-family:inherit;padding:7px 0;border-radius:99px;box-shadow:0 2px 10px rgba(0,0,0,.2);z-index:15;pointer-events:none}
+.body{overscroll-behavior:contain}

@@ -1,7 +1,7 @@
 'use strict';
 const IS_APK = location.protocol === 'file:' || /; wv\)/.test(navigator.userAgent);
 const CFG = Object.assign({API: '', API2: null, GOOGLE_CLIENT_ID: ''}, window.MASHAWEER || {});
-const RIDES_ENABLED = true;
+let RIDES_ENABLED = true;
 const CENTER = [31.502, 26.769]; // طهطا
 const KEY = 'mashaweer.session';
 let S = JSON.parse(localStorage.getItem(KEY) || 'null') || {token: '', user: null};
@@ -10,15 +10,19 @@ const $app = document.getElementById('app');
 let tab = 'home', map = null, timer = null, watchId = null;
 const BK = 'mashaweer.base';
 function bases() { const l = [CFG.API2, CFG.API].filter((x, i, a) => x != null && x !== undefined && a.indexOf(x) === i); const w = localStorage.getItem(BK); if (w !== null && l.indexOf(w) > 0) { l.splice(l.indexOf(w), 1); l.unshift(w); } return l; }
-async function api(path, body) {
+async function api(path, body, quiet) {
   const opts = () => ({method: body ? 'POST' : 'GET', headers: {'content-type': 'application/json', ...(S.token ? {authorization: 'Bearer ' + S.token} : {})}, body: body ? JSON.stringify(body) : undefined});
-  const list = bases(); let r = null;
+  const list = quiet ? bases().slice(0, 1) : bases(); let r = null; const slp = ms => new Promise(f => setTimeout(f, ms));
   for (let i = 0; i < list.length && !r; i++) {
-    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), i < list.length - 1 ? 8000 : 25000);
-    const x = await fetch(list[i] + path, {...opts(), signal: ac.signal}).catch(() => null); clearTimeout(tm);
-    if (x && ![502, 503, 504].includes(x.status)) { r = x; try { localStorage.setItem(BK, list[i]); } catch (e) {} }
+    const last = i === list.length - 1, tries = last || quiet ? 1 : 3;
+    for (let k = 0; k < tries && !r; k++) {
+      const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), quiet ? 10000 : last ? 20000 : 10000);
+      const x = await fetch(list[i] + path, {...opts(), signal: ac.signal}).catch(() => null); clearTimeout(tm);
+      if (x && ![502, 503, 504].includes(x.status)) { r = x; try { localStorage.setItem(BK, list[i]); } catch (e) {} }
+      else if (k < tries - 1) await slp(700 * (k + 1));
+    }
   }
-  if (!r) throw new Error('مفيش اتصال أو السيرفر بطيء، جرّب تاني');
+  if (!r) throw new Error('السيرفر مشغول أو مفيش اتصال. اضغط تاني، ومش هيتكرر الطلب');
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && S.token && path !== '/auth/login') { S = {token: '', user: null}; save(); authView(); throw new Error(j.error || 'سجّل الدخول'); }
   if (!r.ok) throw new Error(j.error || 'حصل خطأ');
@@ -42,12 +46,13 @@ const toast = m => { const t = document.createElement('div'); t.className = 'toa
 const fmt = ts => new Date(ts).toLocaleString('ar-EG', {hour: 'numeric', minute: '2-digit', day: 'numeric', month: 'short'});
 
 function shell(title, body, {back, dark, tabs = true} = {}) {
-  destroyMap();
+  destroyMap(); window.__backFn = back || null; window.__ptr = null; window.__tabs = tabs;
   $app.className = dark ? 'dark' : '';
-  $app.innerHTML = `<div class="top"><button aria-label="رجوع" id="bk">${back ? '→' : '☰'}</button><h2>${title}</h2><button aria-label="إشعارات"><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a6 6 0 0 0-6 6v4l-2 3h16l-2-3V8a6 6 0 0 0-6-6zm-2 18a2 2 0 0 0 4 0z"/></svg></button></div>
+  $app.innerHTML = `<div class="top"><button aria-label="رجوع" id="bk">${back ? '→' : '☰'}</button><h2>${title}</h2><button aria-label="إشعارات" id="bell" style="position:relative"><b class="bdg" style="display:none"></b><svg width="22" height="22" viewBox="0 0 24 24" fill="#fff"><path d="M12 2a6 6 0 0 0-6 6v4l-2 3h16l-2-3V8a6 6 0 0 0-6-6zm-2 18a2 2 0 0 0 4 0z"/></svg></button></div>
   <div class="body">${body}</div>
   ${tabs ? `<nav class="tabs">${[['home', 'الرئيسية', I.home], ['orders', 'طلباتي', I.list], ['me', 'حسابي', I.user]].map(([k, l, ic]) => `<button data-t="${k}" class="${tab === k ? 'on' : ''}">${ic}${l}</button>`).join('')}</nav>` : ''}`;
-  document.getElementById('bk').onclick = () => back ? back() : null;
+  document.getElementById('bk').onclick = () => back ? back() : openMenu();
+  document.getElementById('bell').onclick = () => updatesView();
   $app.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = b.dataset.t; route(); });
 }
 
@@ -59,10 +64,33 @@ function mountMap(el, onTap) {
   return map;
 }
 
-function destroyMap() { if (map) { map.remove(); map = null; } if (timer) { clearInterval(timer); timer = null; } }
+// سحب للتحديث
+(function () {
+  let y0 = null, dy = 0, el = null;
+  const ind = () => { if (!el) { el = document.createElement('div'); el.className = 'ptr'; $app.appendChild(el); } return el; };
+  const hide = () => { if (el) { el.remove(); el = null; } };
+  document.addEventListener('touchstart', e => { const b = e.target.closest && e.target.closest('.body'); y0 = null; if (!b || e.target.closest('.map') || document.getElementById('drawer') || b.scrollTop > 0) return; y0 = e.touches[0].clientY; dy = 0; }, {passive: true});
+  document.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 20) { const i = ind(); i.textContent = dy > 80 ? 'سيب للتحديث' : 'اسحب للتحديث'; i.style.transform = 'translateY(' + Math.min(dy / 2, 50) + 'px)'; } else hide(); }, {passive: true});
+  document.addEventListener('touchend', () => { if (y0 == null) return; const ok = dy > 80; y0 = null;
+    if (!ok) return hide();
+    const f = window.__refresh || window.__ptr || (window.__tabs && S.token && S.user ? route : null);
+    if (!f) return hide();
+    try { f(); pollNt(); } catch (e) {}
+    el = null; ind().textContent = 'جاري التحديث...'; ind().style.transform = 'translateY(50px)';
+    setTimeout(hide, 1200); });
+})();
+// polling هادي: مفيش رسالة خطأ في الخلفية، وبنكرر تلقائي
+function quietPoll(fetcher, draw) {
+  let busy = false, fails = 0;
+  return () => { if (busy) return; busy = true;
+    fetcher().then(r => { fails = 0; const h = document.getElementById('weak'); if (h) h.remove(); draw(r); }).catch(() => { fails++;
+      if (fails >= 3 && !document.getElementById('weak')) { const b = document.querySelector('.body'); if (b) { const d = document.createElement('div'); d.id = 'weak'; d.className = 'hint'; d.style.cssText = 'text-align:center;color:#b3262c'; d.textContent = 'الاتصال ضعيف، بنحاول تاني تلقائياً...'; b.prepend(d); } } })
+      .finally(() => { busy = false; }); };
+}
+function destroyMap() { if (map) { map.remove(); map = null; } if (timer) { clearInterval(timer); timer = null; } window.__refresh = null; }
 const SIGN = n => `<div class="logo-top">${LOGO(90)}</div>`;
 
-function splash() {
+function splash() { window.__backFn = null;
   $app.className = '';
   $app.innerHTML = `<div class="splash">${LOGO(150)}<h1>مشاوير</h1><p>مشوارك .. في أمان</p><small>جاري التحميل...</small></div>`;
   setTimeout(boot, 1000);
@@ -75,7 +103,7 @@ async function boot() {
 }
 
 /* ---------- sign in / sign up ---------- */
-function authView(mode = 'login', pre = {}) {
+function authView(mode = 'login', pre = {}) { window.__backFn = null; window.__authMode = mode;
   destroyMap(); $app.className = 'auth';
   const login = mode === 'login';
   $app.innerHTML = `<div class="authbox">${LOGO(100)}<h1>مشاوير</h1><p class="tag">مشوارك .. في أمان</p>
@@ -84,7 +112,9 @@ function authView(mode = 'login', pre = {}) {
    ${login ? `<label>البريد أو رقم الموبايل</label><input id="id" dir="ltr" value="${esc(pre.id || '')}" autocomplete="username">
      <label>كلمة السر</label><input id="pw" type="password" dir="ltr" autocomplete="current-password">
      <button class="btn" id="go">دخول</button>` :
-    `<label>الاسم الثلاثي</label><input id="nm" value="${esc(pre.nm || '')}">
+    `<div class="roles"><button data-r="customer" class="${(pre.role || 'customer') === 'customer' ? 'on' : ''}">${I.user}<b>عميل</b><span>اطلب مشوار أو توصيل</span></button><button data-r="driver" class="${pre.role === 'driver' ? 'on' : ''}">${I.car}<b>سائق</b><span>استقبل الطلبات واكسب</span></button></div>
+     <div id="vehbox" style="display:${pre.role === 'driver' ? 'block' : 'none'}"><label>نوع مركبتك</label><div class="seg" id="veh"><button data-v="car" class="on">سيارة</button><button data-v="moto">موتوسيكل</button></div></div>
+     <label>الاسم الثلاثي</label><input id="nm" value="${esc(pre.nm || '')}">
      <label>رقم الموبايل</label><input id="ph" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${esc(pre.ph || '')}">
      <label>البريد الإلكتروني (Gmail)</label><input id="em" dir="ltr" type="email" value="${esc(pre.em || '')}">
      <label>كلمة السر (٨ حروف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="new-password">
@@ -94,24 +124,27 @@ function authView(mode = 'login', pre = {}) {
   </div></div>`;
   $app.querySelectorAll('#am button').forEach(b => b.onclick = () => authView(b.dataset.m));
   const v = i => (document.getElementById(i)?.value || '').trim();
+  let role = pre.role === 'driver' ? 'driver' : 'customer', vehicle = pre.vehicle || 'car';
+  $app.querySelectorAll('.roles button').forEach(b => b.onclick = () => { role = b.dataset.r; $app.querySelectorAll('.roles button').forEach(x => x.classList.toggle('on', x === b)); document.getElementById('vehbox').style.display = role === 'driver' ? 'block' : 'none'; });
+  $app.querySelectorAll('#veh button').forEach(b => { b.classList.toggle('on', b.dataset.v === vehicle); b.onclick = () => { vehicle = b.dataset.v; $app.querySelectorAll('#veh button').forEach(x => x.classList.toggle('on', x === b)); }; });
   const btn = document.getElementById('go');
   if (login) btn.onclick = () => go(api('/auth/login', {identifier: v('id'), password: document.getElementById('pw').value}), r => done(r));
   else {
     let sent = false;
     btn.onclick = () => {
       if (!sent) return go(api('/auth/request-code', {email: v('em')}), () => { sent = true; document.getElementById('codebox').style.display = 'block'; btn.textContent = 'إنشاء الحساب'; toast('بعتنا الكود على بريدك'); });
-      go(api('/auth/signup', {name: v('nm'), phone: v('ph'), email: v('em'), password: document.getElementById('pw').value, code: v('cd')}), r => done(r));
+      go(api('/auth/signup', {name: v('nm'), phone: v('ph'), email: v('em'), password: document.getElementById('pw').value, code: v('cd'), role, vehicle: role === 'driver' ? vehicle : undefined}), r => done(r));
     };
   }
   if (CFG.GOOGLE_CLIENT_ID && !IS_APK) loadGoogle();
 }
-function done(r) { S.token = r.token; S.user = r.user; save(); tab = 'home'; r.needsPhone ? phoneView() : route(); }
+function done(r) { S.token = r.token; S.user = r.user; save(); tab = 'home'; r.needsPhone ? phoneView() : r.user.role === 'driver' ? driverView() : route(); }
 function loadGoogle() {
   const init = () => { google.accounts.id.initialize({client_id: CFG.GOOGLE_CLIENT_ID, callback: x => go(api('/auth/google', {credential: x.credential}), done)}); const el = document.getElementById('gbtn'); if (el) google.accounts.id.renderButton(el, {theme: 'outline', size: 'large', text: 'continue_with', locale: 'ar'}); };
   if (window.google?.accounts) return init();
   const sc = document.createElement('script'); sc.src = 'https://accounts.google.com/gsi/client'; sc.onload = init; document.head.appendChild(sc);
 }
-function phoneView() {
+function phoneView() { window.__backFn = null;
   destroyMap(); $app.className = 'auth';
   $app.innerHTML = `<div class="authbox">${LOGO(90)}<div class="card"><b>خطوة أخيرة</b><label>رقم الموبايل (للتواصل في التوصيل)</label><input id="ph" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx"><button class="btn" id="go">حفظ ومتابعة</button></div></div>`;
   document.getElementById('go').onclick = () => go(api('/me', {phone: document.getElementById('ph').value.trim()}), r => { S.user = r.user; save(); route(); });
@@ -161,7 +194,7 @@ function orderForm(kind) {
   if (veh) veh.querySelectorAll('button').forEach(b => b.onclick = () => { draft.vehicle = b.dataset.v; veh.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
   document.getElementById('go').onclick = () => {
     const v = id => (document.getElementById(id)?.value || '').trim();
-    Object.assign(draft, {from: v('from'), to: v('to'), desc: v('desc')});
+    Object.assign(draft, {from: v('from'), to: v('to'), desc: v('desc')}); draft.cid = draft.cid || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
     if (!(draft.from || draft.fromLL)) return toast('حدد مكان الاستلام');
     if (!(draft.to || draft.toLL)) return toast('حدد مكان التوصيل');
     if (!isRide && !draft.desc) return toast('اكتب وصف الطلب');
@@ -189,25 +222,30 @@ function orderView(id) {
     if (o.driverLoc) { if (!map) mountMap('map', () => {}); if (map) { if (window._dm) window._dm.remove(); window._dm = new maplibregl.Marker({color: '#F5A623'}).setLngLat(o.driverLoc.ll).addTo(map); map.setCenter(o.driverLoc.ll); } }
     const cx = document.getElementById('cx'); if (cx) cx.onclick = () => go(api('/orders/' + id + '/cancel', {}), () => orderView(id));
   };
-  const poll = () => api('/orders/' + id).then(draw).catch(e => toast(e.message));
-  poll(); timer = setInterval(poll, 6000);
+  const poll = quietPoll(() => api('/orders/' + id, null, true), draw);
+  window.__refresh = poll; poll(); timer = setInterval(poll, 10000);
 }
 function ordersView() {
-  shell('طلباتي', '<div class="card empty">...</div>');
+  shell('طلباتي', '<div class="card empty">...</div>'); window.__ptr = ordersView;
   go(api('/orders'), r => { const el = document.querySelector('.body'); if (!el) return; el.innerHTML = r.orders.length ? r.orders.map(orderCard).join('') : '<div class="card empty">لا توجد طلبات بعد.<br>اطلب أول توصيلة من الرئيسية.</div>'; bindCards(); });
 }
 
 function meView() {
   const u = S.user;
-  shell('حسابي', `<div class="card"><b>${esc(u.name)}</b><div class="hint" dir="ltr" style="text-align:right">${esc(u.email)}<br>${esc(u.phone || '')}</div></div>
-   <button class="btn" id="drv">${u.role === 'driver' ? 'فتح وضع السائق' : 'الدخول كسائق'}</button>
-   <button class="btn ghost" id="out">تسجيل الخروج</button><div class="lock">مشاوير · طهطا</div>`);
-  document.getElementById('drv').onclick = () => u.role === 'driver' ? driverView() : go(api('/me/driver', {driver: true}), r => { S.user = r.user; save(); driverView(); });
-  document.getElementById('out').onclick = () => { S = {token: '', user: null}; save(); authView(); };
+  shell('حسابي', `<div class="card"><b>${esc(u.name)}</b><div class="hint" dir="ltr" style="text-align:right">${esc(u.email)}<br>${esc(u.phone || '')}</div><div class="hint">نوع الحساب: ${u.role === 'driver' ? 'سائق' + (u.vehicle ? ' (' + (u.vehicle === 'moto' ? 'موتوسيكل' : 'سيارة') + ')' : '') : 'عميل'}</div></div>
+   ${u.role === 'driver' ? '<button class="btn ghost" id="drv">فتح شاشة السائق</button>' : ''}
+   <button class="btn ghost" id="menu2">القائمة</button>
+   <button class="btn ghost" id="out">تسجيل الخروج</button>
+   <div class="hint" style="text-align:center"><a href="#" id="chg">${u.role === 'driver' ? 'التحويل لحساب عميل' : 'التحويل لحساب سائق'}</a></div><div class="lock">مشاوير · طهطا</div>`);
+  const d = document.getElementById('drv'); if (d) d.onclick = () => driverView();
+  document.getElementById('menu2').onclick = openMenu;
+  document.getElementById('chg').onclick = e => { e.preventDefault(); if (!e.target.dataset.c) { e.target.dataset.c = 1; e.target.textContent = 'اضغط تاني للتأكيد'; return; } go(api('/me/driver', {driver: u.role !== 'driver', vehicle: 'car'}), r => { S.user = r.user; save(); meView(); toast('تم تغيير نوع الحساب'); }); };
+  document.getElementById('out').onclick = logout;
 }
+function logout() { S = {token: '', user: null}; save(); authView(); }
 
 let online = false;
-function driverView() {
+function driverView() { window.__backFn = null;
   shell('وضع السائق', '<div id="dv"></div>', {dark: true, tabs: false});
   const draw = d => {
     const el = document.getElementById('dv'); if (!el) return;
@@ -225,8 +263,8 @@ function driverView() {
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.a + '/accept', {}), refresh));
     el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.n + '/next', {}), refresh));
   };
-  const refresh = () => api('/driver/orders').then(draw).catch(e => toast(e.message));
-  refresh(); timer = setInterval(refresh, 6000);
+  const refresh = quietPoll(() => api('/driver/orders', null, true), draw);
+  window.__refresh = refresh; refresh(); timer = setInterval(refresh, 10000);
 }
 function startGps() {
   if (!navigator.geolocation) return toast('الجهاز لا يدعم تحديد الموقع');
@@ -263,3 +301,105 @@ function checkUpdate() {
 }
 checkUpdate(); setInterval(checkUpdate, 600000);
 splash();
+
+// ---------- القائمة والصفحات ----------
+const SITE_URL = 'https://mashaweer-app.github.io/';
+const VER = (window.MASHAWEER && window.MASHAWEER.VERSION) || '1.5';
+const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
+function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; } catch (e) {} }
+applyFs();
+function closeMenu() { const m = document.getElementById('drawer'); if (m) m.remove(); if (window.__backFn === closeMenu) window.__backFn = null; }
+function openMenu() {
+  if (document.getElementById('drawer')) return closeMenu();
+  const items = [['user', 'حسابي', () => { tab = 'me'; route(); }], ['help', 'طريقة الاستخدام', () => page('طريقة الاستخدام', PAGES.how)], ['gear', 'الإعدادات', settingsView],
+    ['lock', 'سياسة الخصوصية', () => page('سياسة الخصوصية', PAGES.privacy)], ['doc', 'شروط الاستخدام', () => page('شروط الاستخدام', PAGES.terms)], ['info', 'عن مشاوير', () => page('عن مشاوير', PAGES.about)],
+    ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout]];
+  const d = document.createElement('div'); d.id = 'drawer';
+  d.innerHTML = `<div class="dbg"></div><div class="dpn"><div class="dhd">${LOGO(56)}<b>مشاوير</b><small>${esc(S.user ? S.user.name : '')}</small></div>${items.map((x, i) => `<button data-i="${i}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MI[x[0]]}</svg>${x[1]}</button>`).join('')}<div class="lock">الإصدار ${VER}</div></div>`;
+  $app.appendChild(d); window.__backFn = closeMenu;
+  d.querySelector('.dbg').onclick = closeMenu;
+  d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const f = items[b.dataset.i][2]; closeMenu(); f(); });
+}
+const MI = {user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', help: '<circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', doc: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5h.01"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/>', out: '<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>'};
+function page(title, html) { shell(title, `<div class="card doc">${html}</div>`, {back: () => route(), tabs: false}); }
+const PAGES = {
+how: `<h3>إزاي تستخدم مشاوير</h3>
+<p><b>لو عميل:</b></p><ol><li>اختار الخدمة من الرئيسية: مشاوير الركاب، توصيل أغراض، أو توصيل طلبات.</li><li>حدد نقطة البداية والوصول (على الخريطة أو بالكتابة) واكتب تفاصيل لو محتاج.</li><li>اضغط تأكيد الطلب. أول سائق يقبل الطلب هو اللي هيقوم بيه.</li><li>بعد القبول هتشوف اسم السائق ورقمه، وتتابع مكانه على الخريطة.</li><li>الدفع كاش للسائق، والسعر بتتفق عليه معاه.</li><li>تقدر تلغي الطلب طالما لسه جديد ومحدش قبله.</li></ol>
+<p><b>لو سائق:</b></p><ol><li>افتح شاشة السائق واضغط زر الاتصال عشان تبقى متاح.</li><li>هتظهرلك الطلبات الجديدة، اضغط قبول على اللي يناسبك.</li><li>غيّر حالة الطلب: تم الاستلام ثم تم التوصيل.</li><li>مكانك بيتشارك مع العميل طول ما إنت متصل وعندك طلب.</li></ol>
+<p>التطبيق للاستخدام داخل طهطا فقط.</p>`,
+privacy: `<h3>سياسة الخصوصية</h3><p>مشاوير تطبيق تجريبي في طهطا. دي بياناتك وإحنا بنستخدمها بس لتشغيل التطبيق.</p>
+<p><b>اللي بنخزنه:</b></p><ul><li>الاسم ورقم الموبايل والبريد الإلكتروني.</li><li>كلمة السر بتتخزن مشفرة، ومش بنقدر نشوفها.</li><li>طلباتك: نقطة البداية والوصول وتفاصيل الطلب وحالته.</li><li>لو سائق: نوع المركبة، ومكانك الحالي طول ما إنت متصل.</li></ul>
+<p><b>مين بيشوف بياناتك:</b></p><ul><li>السائق اللي يقبل طلبك بيشوف اسمك ورقمك وتفاصيل الطلب.</li><li>العميل اللي طلبه اتقبل بيشوف اسم السائق ورقمه ومكانه.</li></ul>
+<p><b>حاجات تانية:</b></p><ul><li>الخريطة بتحمل من خدمة خرائط خارجية، وهي بتستقبل طلبات تحميل الخريطة من جهازك.</li><li>كود التحقق بيتبعت على بريدك.</li><li>مش بنبيع بياناتك ولا بنعرض إعلانات.</li></ul>
+<p>لو عايز تمسح حسابك أو بياناتك، كلمنا من صفحة "تواصل معنا".</p>`,
+terms: `<h3>شروط الاستخدام</h3><p>باستخدامك مشاوير إنت موافق على الآتي:</p><ul><li>مشاوير تطبيق تجريبي في طهطا، وممكن يتغير أو يقف في أي وقت.</li><li>التطبيق بيوصل بين العميل والسائق بس. التنفيذ والاتفاق على السعر بين الطرفين، والدفع كاش للسائق.</li><li>اكتب بياناتك الصحيحة، ومتسخدمش حساب حد غيرك.</li><li>احترم الطرف التاني، وماتستخدمش التطبيق في أي حاجة غير مسموحة.</li><li>السائق مسؤول عن مركبته وعن التزامه بالقواعد.</li><li>التطبيق مش بيضمن توفر سائق في أي وقت.</li><li>ممكن نوقف أي حساب بيسيء استخدام التطبيق.</li></ul>`,
+about: `<h3>عن مشاوير</h3><p>مشاوير تطبيق للمشاوير والتوصيل داخل مدينة طهطا: ركاب، أغراض، وطلبات.</p><p>الفكرة إن أي حد في طهطا يطلب بسهولة، وأي سائق يستقبل طلبات قريبة منه.</p><p><b>صاحب التطبيق:</b> شريف أشرف</p><p><b>العلامة:</b> مشاوير</p><p>الإصدار ${VER} (تجريبي)</p>`
+};
+function settingsView() {
+  const cur = localStorage.getItem('mashaweer.fs') || 'm';
+  shell('الإعدادات', `<div class="card"><b>حجم الخط</b><div class="seg" id="fs" style="margin-top:10px">${[['s', 'صغير'], ['m', 'عادي'], ['l', 'كبير'], ['xl', 'كبير جداً']].map(([k, l]) => `<button data-k="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  <div class="card"><b>الإصدار</b><div class="hint">مشاوير ${VER}</div><button class="btn ghost" id="upd2">التحقق من التحديثات</button></div>
+  <div class="card"><b>الحساب</b><div class="hint">${esc(S.user ? S.user.email : '')}</div><button class="btn ghost" id="out2">تسجيل الخروج</button></div>`, {back: () => route(), tabs: false});
+  $app.querySelectorAll('#fs button').forEach(b => b.onclick = () => { localStorage.setItem('mashaweer.fs', b.dataset.k); applyFs(); settingsView(); });
+  document.getElementById('out2').onclick = logout;
+  document.getElementById('upd2').onclick = () => fetch(SITE_URL + 'version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => toast(v.versionCode > (CFG.CODE || 0) ? 'فيه إصدار أحدث: ' + v.version + '، هتلاقي شريط التحديث فوق' : 'إنت على آخر إصدار')).catch(() => toast('مفيش اتصال'));
+}
+function contactView() {
+  shell('تواصل معنا', `<div class="card doc"><h3>تواصل معنا</h3><p>عندك مشكلة أو اقتراح أو عايز تمسح حسابك؟ ابعتلنا على البريد وهنرد عليك.</p><p dir="ltr" style="text-align:right"><b>mashaweer.project@gmail.com</b></p><a class="btn or" style="display:block;text-align:center;text-decoration:none" href="mailto:mashaweer.project@gmail.com?subject=${encodeURIComponent('مشاوير ' + VER + ' - مشكلة أو اقتراح')}">إرسال بريد</a><p class="hint">اكتب في الرسالة اسمك ورقم موبايلك المسجل، ووصف المشكلة.</p></div>`, {back: () => route(), tabs: false});
+}
+function shareView() {
+  const txt = 'جرّب تطبيق مشاوير: مشاوير وتوصيل جوه طهطا.';
+  shell('مشاركة التطبيق', `<div class="card doc"><h3>شارك مشاوير</h3><p>ابعت رابط التحميل لأصحابك في طهطا:</p><p dir="ltr" style="text-align:center"><b>${SITE_URL}</b></p><button class="btn or" id="shr">مشاركة</button><button class="btn ghost" id="cpy">نسخ الرابط</button></div>`, {back: () => route(), tabs: false});
+  document.getElementById('shr').onclick = () => navigator.share ? navigator.share({title: 'مشاوير', text: txt, url: SITE_URL}).catch(() => {}) : copy();
+  const copy = () => (navigator.clipboard ? navigator.clipboard.writeText(SITE_URL) : Promise.reject()).then(() => toast('تم نسخ الرابط')).catch(() => toast('انسخ الرابط من الصفحة'));
+  document.getElementById('cpy').onclick = copy;
+}
+// ---------- الإشعارات ----------
+const NTK = 'mashaweer.nt', SNK = 'mashaweer.seen';
+const ntGet = () => { try { return JSON.parse(localStorage.getItem(NTK) || '[]'); } catch (e) { return []; } };
+const ntSet = l => { try { localStorage.setItem(NTK, JSON.stringify(l.slice(0, 60))); } catch (e) {} };
+function badge() { const n = ntGet().filter(x => !x.r && x.u === (S.user && S.user.id)).length; document.querySelectorAll('#bell .bdg').forEach(e => { e.style.display = n ? 'flex' : 'none'; e.textContent = n > 9 ? '9+' : n; }); }
+function pushNt(title, txt, order) {
+  const l = ntGet(); l.unshift({t: Date.now(), title, txt, order, r: 0, u: S.user.id}); ntSet(l); badge();
+  try { if (window.AndroidBridge) AndroidBridge.notify(title, txt); } catch (e) {}
+  if (!document.querySelector('.toast')) toast(title + ': ' + txt);
+}
+let polling = false;
+async function pollNt() {
+  if (polling || !S.token || !S.user) return; polling = true;
+  try {
+    let seen = {}; try { seen = JSON.parse(localStorage.getItem(SNK + S.user.id) || 'null') || {}; } catch (e) {}
+    const first = !Object.keys(seen).length && !localStorage.getItem(SNK + S.user.id + 'init');
+    const next = {};
+    const mine = (await api('/orders', null, true)).orders;
+    mine.forEach(o => { next['o' + o.id] = o.status; const p = seen['o' + o.id];
+      if (p && p !== o.status) { const m = {accepted: ['تم قبول طلبك', 'سائق قبل طلبك وهيتواصل معاك'], picked: ['تم استلام طلبك', 'السائق استلم الطلب وفي الطريق'], done: ['تم التوصيل', 'طلبك اتوصّل'], cancelled: ['تم إلغاء الطلب', 'الطلب اتلغى']}[o.status]; if (m) pushNt(m[0], m[1], o.id); } });
+    if (S.user.role === 'driver') {
+      const d = await api('/driver/orders', null, true);
+      d.open.forEach(o => { next['n' + o.id] = 1; if (!seen['n' + o.id] && !first) pushNt('طلب جديد', KIND[o.kind] + ': ' + (o.from || 'نقطة على الخريطة') + ' ← ' + (o.to || 'نقطة على الخريطة'), null); });
+    }
+    localStorage.setItem(SNK + S.user.id, JSON.stringify(next)); localStorage.setItem(SNK + S.user.id + 'init', '1');
+  } catch (e) {}
+  polling = false;
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (window.__refresh) window.__refresh(); pollNt(); } }); window.addEventListener('focus', () => { if (window.__refresh) window.__refresh(); });
+setInterval(pollNt, 20000); setTimeout(pollNt, 3000);
+function updatesView() {
+  const l = ntGet().filter(x => x.u === S.user.id);
+  const all = ntGet().map(x => ({...x, r: x.u === S.user.id ? 1 : x.r})); ntSet(all); badge();
+  window.__ptrN = 1; shell('الإشعارات', l.length ? `<div class="row" style="margin-bottom:8px"><span class="hint">آخر الإشعارات</span><a href="#" id="clr" class="hint">مسح الكل</a></div>` + l.map((x, i) => `<div class="card" data-n="${i}"><b>${esc(x.title)}</b><div class="hint">${esc(x.txt)}</div><div class="hint">${fmt(x.t)}</div></div>`).join('') : '<div class="card empty">مفيش إشعارات دلوقتي.<br>هتظهر هنا لما حالة طلبك تتغير، ولو سائق لما يجيلك طلب جديد.</div>', {back: () => route(), tabs: false});
+  window.__ptr = updatesView; const c = document.getElementById('clr'); if (c) c.onclick = e => { e.preventDefault(); ntSet(ntGet().filter(x => x.u !== S.user.id)); updatesView(); };
+  $app.querySelectorAll('[data-n]').forEach(el => el.onclick = () => { const x = l[el.dataset.n]; if (x.order) orderView(x.order); else if (S.user.role === 'driver') driverView(); });
+  pollNt();
+}
+api('/health').then(j => { RIDES_ENABLED = j.rides !== false; }).catch(() => {});
+
+window.__appBack = () => {
+  try {
+    if (window.__backFn) { const f = window.__backFn; window.__backFn = null; f(); return true; }
+    const b = document.getElementById('back'); if (b) { b.click(); return true; }
+    if (S.token && S.user && tab !== 'home' && !$app.querySelector('.splash')) { tab = 'home'; route(); return true; }
+    if (!S.token && window.__authMode === 'signup') { authView('login'); return true; }
+  } catch (e) {}
+  return false;
+};

@@ -1,1 +1,1 @@
-window.MASHAWEER={API:"https://mashaweer-server.netlify.app",API2:"https://mashaweer-api.mashaweer-project.workers.dev",GOOGLE_CLIENT_ID:"839978033772-gifmqckk0b97g647lvsuvnmq1pl430j3.apps.googleusercontent.com",VERSION:"1.4",CODE:5};
+window.MASHAWEER={API:"https://mashaweer-server.netlify.app",API2:"https://mashaweer-api.mashaweer-project.workers.dev",GOOGLE_CLIENT_ID:"839978033772-gifmqckk0b97g647lvsuvnmq1pl430j3.apps.googleusercontent.com",VERSION:"1.5",CODE:6};
