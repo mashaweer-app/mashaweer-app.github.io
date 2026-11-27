@@ -92,7 +92,7 @@ function mountMap(el, onTap) {
 function quietPoll(fetcher, draw) {
   let busy = false, fails = 0;
   return () => { if (busy) return; busy = true;
-    fetcher().then(r => { fails = 0; const h = document.getElementById('weak'); if (h) h.remove(); draw(r); }).catch(() => { fails++;
+    fetcher().then(r => { fails = 0; if (document.activeElement && document.activeElement.classList.contains('pin')) return; const h = document.getElementById('weak'); if (h) h.remove(); draw(r); }).catch(() => { fails++;
       if (fails >= 3 && !document.getElementById('weak')) { const b = document.querySelector('.body'); if (b) { const d = document.createElement('div'); d.id = 'weak'; d.className = 'hint'; d.style.cssText = 'text-align:center;color:#b3262c'; d.textContent = 'الاتصال ضعيف، بنحاول تاني تلقائياً...'; b.prepend(d); } } })
       .finally(() => { busy = false; }); };
 }
@@ -177,6 +177,22 @@ function homeView() {
   document.getElementById('t-ride').onclick = () => RIDES_ENABLED ? orderForm('ride') : toast('خدمة الركاب قريباً بإذن الله');
   go(api('/orders'), r => { const el = document.getElementById('recent'); if (!el) return; el.innerHTML = r.orders.length ? r.orders.slice(0, 3).map(orderCard).join('') : '<div class="card empty">لا توجد طلبات بعد.<br>اختار خدمة من الأعلى وابدأ.</div>'; bindCards(); });
 }
+// ---------- السعر ----------
+function priceBox(o, side) {
+  if (!o.driver || !['accepted', 'picked'].includes(o.status) && !o.price) return o.price ? `<div class="card pbox"><b>السعر المتفق عليه: ${o.price} جنيه</b><div class="hint">الدفع كاش للسائق</div></div>` : '';
+  if (o.price) return `<div class="card pbox"><b>السعر المتفق عليه: ${o.price} جنيه</b><div class="hint">الدفع كاش للسائق، التطبيق مش بيتعامل مع فلوس</div></div>`;
+  const other = side === 'customer' ? 'السائق' : 'العميل';
+  const inp = `<input class="pin" id="pp-${o.id}" inputmode="numeric" dir="ltr" maxlength="4" placeholder="السعر بالجنيه">`;
+  const mk = l => `<button class="btn or" data-po="${o.id}">${l}</button>`;
+  if (!o.offer) return `<div class="card pbox"><b>السعر</b><div class="hint">لسه ما اتفقتوش على السعر. اقترح سعر وهيوصل ${other}.</div>${inp}${mk('اقترح السعر')}</div>`;
+  if (o.offer.by === side) return `<div class="card pbox"><b>عرضك: ${o.offer.price} جنيه</b><div class="hint">في انتظار رد ${other}. تقدر تغيّر العرض:</div>${inp}${mk('تغيير العرض')}</div>`;
+  return `<div class="card pbox"><b>${other} اقترح: ${o.offer.price} جنيه</b><button class="btn" data-pa="${o.id}" data-pr="${o.offer.price}">موافق</button><div class="hint" style="margin-top:10px">أو اقترح سعر تاني:</div>${inp}${mk('اقترح سعر تاني')}<button class="btn ghost" data-pd="${o.id}">رفض العرض</button></div>`;
+}
+function bindPrice(root, after) {
+  root.querySelectorAll('[data-po]').forEach(b => b.onclick = () => { const id = b.dataset.po, v = (document.getElementById('pp-' + id).value || '').trim(); if (!/^\d{1,4}$/.test(v) || +v < 1 || +v > 5000) return toast('اكتب سعر صحيح من ١ إلى ٥٠٠٠ جنيه'); go(api('/orders/' + id + '/offer', {price: +v}), () => { toast('تم إرسال العرض'); after(); }); });
+  root.querySelectorAll('[data-pa]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.pa + '/offer/accept', {price: +b.dataset.pr}), () => { toast('تم الاتفاق على السعر'); after(); }));
+  root.querySelectorAll('[data-pd]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.pd + '/offer/decline', {}), () => { toast('تم رفض العرض'); after(); }));
+}
 const orderCard = o => `<div class="card" data-o="${o.id}"><div class="row"><b>${KIND[o.kind]}</b><span class="pill ${ST[o.status][1]}">${ST[o.status][0]}</span></div><div class="hint">${esc(o.from) || 'نقطة على الخريطة'} ← ${esc(o.to) || 'نقطة على الخريطة'}<br>${fmt(o.at)}</div></div>`;
 const bindCards = () => $app.querySelectorAll('[data-o]').forEach(c => c.onclick = () => orderView(c.dataset.o));
 
@@ -229,7 +245,8 @@ function orderView(id) {
      <div class="hint">رقم الطلب ${esc(o.id)} · ${fmt(o.at)}</div>
      ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
      ${o.driverLoc ? '<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة</div>' : ''}
-    </div>${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: <b>${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}</b></div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
+    </div>${priceBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: <b>${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}</b></div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
+    bindPrice(el, () => window.__refresh && window.__refresh());
     document.querySelectorAll('#st [data-s]').forEach(b => b.onclick = () => go(api('/orders/' + id + '/rate', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); window.__refresh && window.__refresh(); }));
     if (o.driverLoc) { if (!map) mountMap('map', () => {}); if (map) { if (window._dm) window._dm.remove(); window._dm = new maplibregl.Marker({color: '#F5A623'}).setLngLat(o.driverLoc.ll).addTo(map); map.setCenter(o.driverLoc.ll); } }
     const cx = document.getElementById('cx'); if (cx) cx.onclick = () => go(api('/orders/' + id + '/cancel', {}), () => orderView(id));
@@ -265,13 +282,14 @@ function driverView() { window.__backFn = null;
     el.innerHTML = `<div class="sw"><span class="dot ${online ? '' : 'off'}"></span>${online ? 'متصل الآن' : 'غير متصل'}</div>
      <div class="power ${online ? '' : 'off'}" id="pw"><div>${I.car}</div></div>
      <p style="text-align:center">${online ? (open.length || d.mine.length ? '' : 'في انتظار طلبات جديدة...') : 'اضغط للاتصال واستقبال الطلبات'}</p>
-     <div class="stats"><div><b>${ar(d.done)}</b><span>توصيلات مكتملة</span></div><div><b>${ar(d.mine.length)}</b><span>طلبات جارية</span></div><div><b>${d.rating ? d.rating + ' ★' : '-'}</b><span>تقييمك${d.ratings ? ' (' + d.ratings + ')' : ''}</span></div></div>
+     <div class="stats"><div><b>${ar(d.earnings || 0)} ج</b><span>أرباحك (الأسعار المتفق عليها)</span></div><div><b>${ar(d.done)}</b><span>توصيلات مكتملة</span></div><div><b>${ar(d.mine.length)}</b><span>طلبات جارية</span></div><div><b>${d.rating ? d.rating + ' ★' : '-'}</b><span>تقييمك${d.ratings ? ' (' + d.ratings + ')' : ''}</span></div></div>
      ${d.mine.map(o => `<div class="card dc"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a></div>
-       <button class="btn or" data-n="${o.id}">${o.status === 'accepted' ? 'تم استلام الغرض' : 'تم التوصيل'}</button></div>`).join('')}
+       ${priceBox(o, 'driver')}<button class="btn or" data-n="${o.id}">${o.status === 'accepted' ? 'تم استلام الغرض' : 'تم التوصيل'}</button></div>`).join('')}
      ${open.map(o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}
      <button class="btn ghost" id="back">العودة لوضع العميل</button>`;
     document.getElementById('pw').onclick = () => { online = !online; if (online) startGps(); else stopGps(); refresh(); };
     document.getElementById('back').onclick = () => { online = false; stopGps(); tab = 'home'; route(); };
+    bindPrice(el, refresh);
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.a + '/accept', {}), refresh));
     el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.n + '/next', {}), refresh));
   };
@@ -304,11 +322,12 @@ function checkUpdate() {
   const SITE = 'https://mashaweer-app.github.io';
   fetch(SITE + '/version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
     if (!(v.versionCode > (CFG.CODE || 0)) || document.getElementById('upd')) return;
+    try { if (sessionStorage.getItem('mashaweer.updx') === String(v.versionCode)) return; } catch (e) {}
     const isApk = IS_APK;
     const b = document.createElement('div'); b.id = 'upd';
-    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#F5A623;color:#14284B;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-weight:bold;font-family:inherit';
-    b.innerHTML = '<span>فيه تحديث جديد متاح الآن (' + v.version + ')</span><a style="background:#14284B;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none" href="' + (isApk ? SITE + '/' : 'javascript:location.reload()') + '">' + (isApk ? 'حدّث الآن' : 'تحديث') + '</a>';
+    b.innerHTML = '<div class="ubox"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#F5A623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><h3>تحديث جديد متاح</h3><p>الإصدار ' + esc(v.version) + ' جاهز. حدّث دلوقتي عشان تاخد آخر التحسينات.</p><a class="btn or" id="updgo" href="' + (isApk ? SITE + '/downloads/mashaweer.apk' : 'javascript:location.reload()') + '">حدّث الآن</a><button class="btn ghost" id="updlater">لاحقاً</button></div>';
     document.body.appendChild(b);
+    document.getElementById('updlater').onclick = () => { try { sessionStorage.setItem('mashaweer.updx', String(v.versionCode)); } catch (e) {} b.remove(); };
   }).catch(() => {});
 }
 checkUpdate(); setInterval(checkUpdate, 600000);
@@ -316,7 +335,7 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = (window.MASHAWEER && window.MASHAWEER.VERSION) || '1.6';
+const VER = (window.MASHAWEER && window.MASHAWEER.VERSION) || '1.7';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
@@ -387,9 +406,11 @@ async function pollNt() {
     const next = {};
     const mine = (await api('/orders', null, true)).orders;
     mine.forEach(o => { next['o' + o.id] = o.status; const p = seen['o' + o.id];
+      const sg = 'f' + o.id, ps = (o.offer ? o.offer.by + ':' + o.offer.price : '') + '|' + (o.price || ''); next[sg] = ps; if (seen[sg] != null && seen[sg] !== ps) { if (o.price && !(seen[sg].split('|')[1])) pushNt('تم الاتفاق على السعر', o.price + ' جنيه، كاش للسائق', o.id); else if (o.offer && o.offer.by === 'driver') pushNt('عرض سعر من السائق', o.offer.price + ' جنيه', o.id); }
       if (p && p !== o.status) { const m = {accepted: ['تم قبول طلبك', 'سائق قبل طلبك وهيتواصل معاك'], picked: ['تم استلام طلبك', 'السائق استلم الطلب وفي الطريق'], done: ['تم التوصيل', 'طلبك اتوصّل'], cancelled: ['تم إلغاء الطلب', 'الطلب اتلغى']}[o.status]; if (m) pushNt(m[0], m[1], o.id); } });
     if (S.user.role === 'driver') {
       const d = await api('/driver/orders', null, true);
+      d.mine.forEach(o => { const sg = 'f' + o.id, ps = (o.offer ? o.offer.by + ':' + o.offer.price : '') + '|' + (o.price || ''); next[sg] = ps; if (seen[sg] != null && seen[sg] !== ps) { if (o.price && !(seen[sg].split('|')[1])) pushNt('تم الاتفاق على السعر', o.price + ' جنيه', null); else if (o.offer && o.offer.by === 'customer') pushNt('عرض سعر من العميل', o.offer.price + ' جنيه', null); } });
       d.open.forEach(o => { next['n' + o.id] = 1; if (!seen['n' + o.id] && !first) pushNt('طلب جديد', KIND[o.kind] + ': ' + (o.from || 'نقطة على الخريطة') + ' ← ' + (o.to || 'نقطة على الخريطة'), null); });
     }
     localStorage.setItem(SNK + S.user.id, JSON.stringify(next)); localStorage.setItem(SNK + S.user.id + 'init', '1');
@@ -410,6 +431,7 @@ api('/health').then(j => { RIDES_ENABLED = j.rides !== false; }).catch(() => {})
 
 window.__appBack = () => {
   try {
+    const u = document.getElementById('updlater'); if (u) { u.click(); return true; }
     if (window.__backFn) { const f = window.__backFn; window.__backFn = null; f(); return true; }
     const b = document.getElementById('back'); if (b) { b.click(); return true; }
     if (S.token && S.user && tab !== 'home' && !$app.querySelector('.splash')) { tab = 'home'; route(); return true; }

@@ -81,3 +81,9 @@ body.dk{background:#0a1020}
 .dk #app:not(.dark):not(.auth) .tabs button.on{color:#F5A623}
 .dk #app:not(.dark):not(.auth) #drawer .dpn>button{color:#e8ecf5;border-color:#2a3650}
 .dk #app:not(.dark):not(.auth) #drawer .dpn>button svg{color:#F5A623}
+
+.pbox input{margin-top:8px}.pbox .btn{margin-top:8px}.stats{grid-template-columns:repeat(2,1fr)!important}
+
+#upd{position:fixed;inset:0;z-index:9999;background:rgba(5,10,25,.6);display:flex;align-items:center;justify-content:center;padding:24px}
+#upd .ubox{background:#fff;color:#1b2437;border-radius:22px;padding:24px 20px;width:100%;max-width:340px;text-align:center;box-shadow:0 10px 40px rgba(0,0,0,.4);font-family:inherit}
+#upd h3{margin:10px 0 6px;font-size:20px}#upd p{margin:0 0 6px;color:#6b7587;line-height:1.7}#upd .btn{display:block;text-decoration:none;text-align:center;width:100%}
