@@ -1,6 +1,7 @@
 'use strict';
 const IS_APK = location.protocol === 'file:' || /; wv\)/.test(navigator.userAgent);
 const CFG = Object.assign({API: '', API2: null, GOOGLE_CLIENT_ID: ''}, window.MASHAWEER || {});
+try { if (window.AndroidBridge && AndroidBridge.versionCode) { CFG.CODE = +AndroidBridge.versionCode(); CFG.VERSION = String(AndroidBridge.versionName()); } } catch (e) {}
 let RIDES_ENABLED = true;
 const CENTER = [31.502, 26.769]; // طهطا
 const KEY = 'mashaweer.session';
@@ -326,7 +327,7 @@ function checkUpdate() {
     try { if (sessionStorage.getItem('mashaweer.updx') === String(v.versionCode)) return; } catch (e) {}
     const isApk = IS_APK;
     const b = document.createElement('div'); b.id = 'upd';
-    b.innerHTML = '<div class="ubox"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#F5A623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><h3>تحديث جديد متاح</h3><p>الإصدار ' + esc(v.version) + ' جاهز. حدّث دلوقتي عشان تاخد آخر التحسينات.</p><a class="btn or" id="updgo" href="' + (isApk ? SITE + '/downloads/mashaweer.apk' : 'javascript:location.reload()') + '">حدّث الآن</a><button class="btn ghost" id="updlater">لاحقاً</button></div>';
+    b.innerHTML = '<div class="ubox"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#F5A623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><h3>تحديث جديد متاح</h3><p>الإصدار ' + esc(v.version) + ' جاهز. حدّث دلوقتي عشان تاخد آخر التحسينات.</p><a class="btn or" id="updgo" href="' + (isApk ? SITE + '/downloads/mashaweer-' + esc(v.version) + '.apk?v=' + v.versionCode : 'javascript:location.reload()') + '">حدّث الآن</a><button class="btn ghost" id="updlater">لاحقاً</button></div>';
     document.body.appendChild(b);
     document.getElementById('updlater').onclick = () => { try { sessionStorage.setItem('mashaweer.updx', String(v.versionCode)); } catch (e) {} b.remove(); };
   }).catch(() => {});
@@ -336,7 +337,7 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = (window.MASHAWEER && window.MASHAWEER.VERSION) || '1.7';
+const VER = CFG.VERSION || '1.8';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
