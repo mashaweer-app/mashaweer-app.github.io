@@ -1,7 +1,9 @@
 'use strict';
 const IS_APK = location.protocol === 'file:' || /; wv\)/.test(navigator.userAgent);
 const CFG = Object.assign({API: '', API2: null, GOOGLE_CLIENT_ID: ''}, window.MASHAWEER || {});
-try { if (window.AndroidBridge && AndroidBridge.versionCode) { CFG.CODE = +AndroidBridge.versionCode(); CFG.VERSION = String(AndroidBridge.versionName()); } } catch (e) {}
+let SHELL = {code: 0, name: ''};
+try { if (window.AndroidBridge && AndroidBridge.versionCode) { SHELL.code = +AndroidBridge.versionCode() || 0; SHELL.name = String(AndroidBridge.versionName() || ''); SHELL.via = 'bridge'; } } catch (e) {}
+if (!SHELL.code) { try { const q = new URLSearchParams(location.search); if (+q.get('c') > 0) SHELL = {code: +q.get('c'), name: q.get('n') || '', via: 'url'}; } catch (e) {} }
 let RIDES_ENABLED = true;
 const CENTER = [31.502, 26.769]; // طهطا
 const KEY = 'mashaweer.session';
@@ -323,11 +325,11 @@ new MutationObserver(addEyes).observe(document.body, {childList: true, subtree: 
 function checkUpdate() {
   const SITE = 'https://mashaweer-app.github.io';
   fetch(SITE + '/version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
-    if (!(v.versionCode > (CFG.CODE || 0)) || document.getElementById('upd')) return;
+    window.__srv = v.versionCode; if (!SHELL.code || !(Number(v.versionCode) > SHELL.code) || document.getElementById('upd')) return;
     try { if (sessionStorage.getItem('mashaweer.updx') === String(v.versionCode)) return; } catch (e) {}
     const isApk = IS_APK;
     const b = document.createElement('div'); b.id = 'upd';
-    b.innerHTML = '<div class="ubox"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#F5A623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><h3>تحديث جديد متاح</h3><p>الإصدار ' + esc(v.version) + ' جاهز. حدّث دلوقتي عشان تاخد آخر التحسينات.</p><a class="btn or" id="updgo" href="' + (isApk ? SITE + '/downloads/mashaweer-' + esc(v.version) + '.apk?v=' + v.versionCode : 'javascript:location.reload()') + '">حدّث الآن</a><button class="btn ghost" id="updlater">لاحقاً</button></div>';
+    b.innerHTML = '<div class="ubox"><svg width="54" height="54" viewBox="0 0 24 24" fill="none" stroke="#F5A623" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12M7 10l5 5 5-5M5 21h14"/></svg><h3>تحديث جديد متاح</h3><p>الإصدار ' + esc(v.version) + ' جاهز. حدّث دلوقتي عشان تاخد آخر التحسينات.</p><p style="font-size:11px">مثبت عندك: ' + SHELL.code + ' · الأحدث: ' + Number(v.versionCode) + '</p><a class="btn or" id="updgo" href="' + (isApk ? SITE + '/downloads/mashaweer-' + esc(v.version) + '.apk?v=' + v.versionCode : 'javascript:location.reload()') + '">حدّث الآن</a><button class="btn ghost" id="updlater">لاحقاً</button></div>';
     document.body.appendChild(b);
     document.getElementById('updlater').onclick = () => { try { sessionStorage.setItem('mashaweer.updx', String(v.versionCode)); } catch (e) {} b.remove(); };
   }).catch(() => {});
@@ -337,7 +339,7 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = CFG.VERSION || '1.8';
+const VER = SHELL.name || CFG.VERSION || '1.9';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
@@ -372,12 +374,12 @@ function settingsView() {
   const cur = localStorage.getItem('mashaweer.fs') || 'm';
   shell('الإعدادات', `<div class="card"><b>حجم الخط</b><div class="seg" id="fs" style="margin-top:10px">${[['s', 'صغير'], ['m', 'عادي'], ['l', 'كبير'], ['xl', 'كبير جداً']].map(([k, l]) => `<button data-k="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
   <div class="card"><b>الشكل</b><div class="seg" id="th" style="margin-top:10px"><button data-k="light" class="${localStorage.getItem('mashaweer.theme') !== 'dark' ? 'on' : ''}">فاتح</button><button data-k="dark" class="${localStorage.getItem('mashaweer.theme') === 'dark' ? 'on' : ''}">داكن</button></div></div>
-  <div class="card"><b>الإصدار</b><div class="hint">مشاوير ${VER}</div><button class="btn ghost" id="upd2">التحقق من التحديثات</button></div>
+  <div class="card"><b>الإصدار</b><div class="hint">مشاوير ${VER}</div><div class="hint" dir="ltr" style="text-align:right;font-size:11px">installed code: ${SHELL.code || 'unknown'} (${SHELL.via || 'none'}) · server code: ${window.__srv || '?'}</div><button class="btn ghost" id="upd2">التحقق من التحديثات</button></div>
   <div class="card"><b>الحساب</b><div class="hint">${esc(S.user ? S.user.email : '')}</div><button class="btn ghost" id="out2">تسجيل الخروج</button></div>`, {back: () => route(), tabs: false});
   $app.querySelectorAll('#fs button').forEach(b => b.onclick = () => { localStorage.setItem('mashaweer.fs', b.dataset.k); applyFs(); settingsView(); });
   $app.querySelectorAll('#th button').forEach(b => b.onclick = () => { localStorage.setItem('mashaweer.theme', b.dataset.k); applyFs(); settingsView(); });
   document.getElementById('out2').onclick = logout;
-  document.getElementById('upd2').onclick = () => fetch(SITE_URL + 'version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => toast(v.versionCode > (CFG.CODE || 0) ? 'فيه إصدار أحدث: ' + v.version + '، هتلاقي شريط التحديث فوق' : 'إنت على آخر إصدار')).catch(() => toast('مفيش اتصال'));
+  document.getElementById('upd2').onclick = () => fetch(SITE_URL + 'version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => { window.__srv = v.versionCode; toast(!SHELL.code ? 'مش قادر أعرف إصدار التطبيق المثبت' : Number(v.versionCode) > SHELL.code ? 'فيه إصدار أحدث: ' + v.version + '، هيظهرلك تنبيه التحديث' : 'إنت على آخر إصدار'); }).catch(() => toast('مفيش اتصال'));
 }
 function contactView() {
   shell('تواصل معنا', `<div class="card doc"><h3>تواصل معنا</h3><p>عندك مشكلة أو اقتراح أو عايز تمسح حسابك؟ ابعتلنا على البريد وهنرد عليك.</p><p dir="ltr" style="text-align:right"><b>mashaweer.project@gmail.com</b></p><a class="btn or" style="display:block;text-align:center;text-decoration:none" href="mailto:mashaweer.project@gmail.com?subject=${encodeURIComponent('مشاوير ' + VER + ' - مشكلة أو اقتراح')}">إرسال بريد</a><p class="hint">اكتب في الرسالة اسمك ورقم موبايلك المسجل، ووصف المشكلة.</p></div>`, {back: () => route(), tabs: false});
