@@ -1,6 +1,6 @@
 'use strict';
 const CFG = Object.assign({API: '', GOOGLE_CLIENT_ID: ''}, window.MASHAWEER || {});
-const RIDES_ENABLED = new URLSearchParams(location.search).get('rides') === '1'; // off for public release (server also blocks)
+const RIDES_ENABLED = true;
 const CENTER = [31.502, 26.769]; // طهطا
 const KEY = 'mashaweer.session';
 let S = JSON.parse(localStorage.getItem(KEY) || 'null') || {token: '', user: null};
