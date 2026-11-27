@@ -58,6 +58,7 @@ function shell(title, body, {back, dark, tabs = true} = {}) {
 
 function mountMap(el, onTap) {
   if (!window.maplibregl || !document.createElement('canvas').getContext('webgl')) { document.getElementById(el).innerHTML = '<div class="empty">الخريطة غير مدعومة على هذا الجهاز. اكتب العنوان في الخانات.</div>'; return {remove() {}}; }
+  if (!window.__rtl) { window.__rtl = 1; try { maplibregl.setRTLTextPlugin(new URL('lib/mapbox-gl-rtl-text.min.js', document.baseURI).href, true); } catch (e) {} }
   map = new maplibregl.Map({container: el, style: 'https://tiles.openfreemap.org/styles/liberty', center: CENTER, zoom: 13.5,
     maxBounds: [[31.3, 26.6], [31.7, 26.95]], attributionControl: {compact: true}});
   map.on('click', e => onTap(e.lngLat));
