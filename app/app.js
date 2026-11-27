@@ -61,8 +61,10 @@ function splash() {
   setTimeout(boot, 1000);
 }
 async function boot() {
+  window.__booted = true;
   if (!S.token) return authView();
-  try { S.user = (await api('/me')).user; save(); tab = 'home'; route(); } catch (e) { if (S.token) { toast(e.message); authView(); } }
+  const guard = setTimeout(() => { if ($app.querySelector('.splash')) authView(); }, 8000);
+  try { S.user = (await api('/me')).user; clearTimeout(guard); save(); tab = 'home'; route(); } catch (e) { clearTimeout(guard); if (S.token) { toast(e.message); authView(); } }
 }
 
 /* ---------- sign in / sign up ---------- */
