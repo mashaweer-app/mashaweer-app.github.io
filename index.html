@@ -5,44 +5,114 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#14284B">
 <meta name="robots" content="noindex,nofollow">
-<title>مشاوير - تحميل التطبيق</title>
+<title>مشاوير - تطبيق مشاوير وتوصيل في طهطا</title>
+<meta name="description" content="مشاوير: اطلب مشوار أو توصيل أكل وأغراض داخل طهطا بسهولة من موبايلك.">
 <link rel="icon" href="icon.svg">
 <style>
-*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F4F6FA;color:#14284B}
-header{background:#14284B;color:#fff;text-align:center;padding:36px 20px 56px}
-header img{width:84px;height:84px;border-radius:20px}
-h1{margin:12px 0 4px;font-size:30px}header p{margin:0;opacity:.85}
-main{max-width:560px;margin:-32px auto 40px;padding:0 16px}
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;background:#F3F5F9;color:#1b2437;line-height:1.8}
+header{background:linear-gradient(160deg,#14284B,#0d1b36);color:#fff;text-align:center;padding:40px 20px 90px}
+header img{width:92px;height:92px;border-radius:22px;box-shadow:0 6px 20px rgba(0,0,0,.3)}
+h1{margin:14px 0 6px;font-size:34px}
+header p{margin:0 auto;max-width:420px;opacity:.9;font-size:17px}
+main{max-width:600px;margin:-60px auto 40px;padding:0 16px}
 .card{background:#fff;border-radius:18px;padding:20px;margin-bottom:16px;box-shadow:0 4px 18px rgba(20,40,75,.08)}
-.btn{display:block;text-align:center;background:#F5A623;color:#14284B;font-weight:700;font-size:20px;padding:16px;border-radius:14px;text-decoration:none}
-.btn.alt{background:#14284B;color:#fff;font-size:17px;margin-top:10px}
-.meta{text-align:center;font-size:13px;color:#5b6b88;margin-top:10px}
-h2{margin:0 0 10px;font-size:19px}ol{margin:0;padding-inline-start:22px;line-height:2}
-.note{font-size:14px;color:#5b6b88;line-height:1.8}
+.btn{display:block;text-align:center;background:#F5A623;color:#14284B;font-weight:800;font-size:22px;padding:18px;border-radius:16px;text-decoration:none;box-shadow:0 4px 12px rgba(245,166,35,.45)}
+.btn.alt{background:#14284B;color:#fff;font-size:16px;margin-top:12px;box-shadow:none;font-weight:700}
+.meta{text-align:center;font-size:14px;color:#6b7587;margin-top:12px}
+h2{margin:0 0 10px;font-size:20px;color:#14284B}
+h2:before{content:"";display:inline-block;width:8px;height:20px;background:#F5A623;border-radius:4px;vertical-align:-3px;margin-inline-end:8px}
+p{margin:0 0 8px}
+.grid{display:grid;grid-template-columns:1fr;gap:12px}
+.feat{display:flex;gap:12px;align-items:flex-start}
+.ic{flex:0 0 44px;height:44px;border-radius:12px;background:#14284B;color:#F5A623;display:flex;align-items:center;justify-content:center;font-size:22px}
+.feat b{display:block;color:#14284B}
+.feat span{font-size:15px;color:#4a5670}
+ol,ul{margin:0;padding-inline-start:22px}
+li{margin-bottom:6px}
+.two{display:grid;grid-template-columns:1fr;gap:12px}
+@media(min-width:560px){.two{grid-template-columns:1fr 1fr}}
+.sub{background:#F3F5F9;border-radius:14px;padding:14px}
+.sub h3{margin:0 0 8px;font-size:17px;color:#14284B}
+.note{font-size:14px;color:#6b7587}
+footer{text-align:center;font-size:13px;color:#6b7587;padding:0 16px 30px}
 </style>
 </head>
 <body>
-<header><img src="icon.png" alt="مشاوير"><h1>مشاوير</h1><p>طلبات وتوصيل في طهطا</p></header>
+<header>
+<img src="icon.png" alt="شعار مشاوير">
+<h1>مشاوير</h1>
+<p>اطلب مشوار أو توصيل أكل وأغراض جوه طهطا من موبايلك</p>
+</header>
 <main>
+
 <div class="card">
 <a class="btn" id="dl" href="downloads/mashaweer.apk">تحميل التطبيق للأندرويد</a>
 <div class="meta">الإصدار <span id="ver">1.4</span> · ملف APK · حوالي <span id="sz">0.2</span> ميجا</div>
-<a class="btn alt" href="app/">أو افتح النسخة على المتصفح (آيفون وأندرويد)</a>
+<a class="btn alt" href="app/">أو افتح النسخة على المتصفح (أندرويد وآيفون)</a>
 </div>
+
+<div class="card">
+<h2>إيه هو مشاوير؟</h2>
+<p>مشاوير تطبيق بسيط لأهل طهطا. بتطلب مشوار أو توصيل من مكان لمكان جوه المدينة، وأي سواق متاح يقبل الطلب ويوصلك.</p>
+<p>التطبيق مخصوص لطهطا بس.</p>
+</div>
+
+<div class="card">
+<h2>بيعمل إيه؟</h2>
+<div class="grid">
+<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#F5A623" stroke-width="2" stroke-linecap="round"><path d="M7 3v8M4 3v5a3 3 0 0 0 6 0V3M7 11v10M17 21V3c-2.5 1.5-3.5 4-3.5 7v3h3.5"/></svg></div><div><b>توصيل الطلبات</b><span>اطلب أكل من مطعم وهو يتوصلك لحد بيتك.</span></div></div>
+<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#F5A623" stroke-width="2" stroke-linejoin="round"><path d="M3 7l9-4 9 4v10l-9 4-9-4zM3 7l9 4 9-4M12 11v10"/></svg></div><div><b>توصيل الأغراض</b><span>ابعت أو استلم شحنة أو طرد من مكان لمكان في طهطا.</span></div></div>
+<div class="feat"><div class="ic"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="#F5A623" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M4 16v-4l2-5h12l2 5v4M4 16h16M4 16v2h3v-2M17 16v2h3v-2"/><circle cx="8" cy="13" r=".8"/><circle cx="16" cy="13" r=".8"/></svg></div><div><b>مشاوير الركاب</b><span>اطلب سيارة أو موتوسيكل يوصلك من مكانك لمكان تاني في طهطا.</span></div></div>
+</div>
+</div>
+
+<div class="card">
+<h2>إزاي بيشتغل؟</h2>
+<div class="two">
+<div class="sub"><h3>للعميل</h3>
+<ol>
+<li>سجّل بالإيميل ورقم الموبايل، وهيجيلك كود على الإيميل.</li>
+<li>اختار نوع الطلب واكتب مكان البداية والوصول.</li>
+<li>استنى لحد ما سواق يقبل الطلب.</li>
+<li>تابع حالة الطلب ومكان السواق على الخريطة لما يبدأ.</li>
+<li>تقدر تلغي الطلب طول ما لسه مفيش سواق قبله.</li>
+</ol></div>
+<div class="sub"><h3>للسواق</h3>
+<ol>
+<li>سجّل دخولك وفعّل «الدخول كسائق» من صفحة حسابك.</li>
+<li>هتشوف الطلبات الجديدة في طهطا.</li>
+<li>اقبل الطلب اللي يناسبك وحدّث حالته: استلمت، وصّلت.</li>
+<li>مكانك بيظهر للعميل أثناء الطلب عشان يتابعك.</li>
+</ol></div>
+</div>
+</div>
+
+<div class="card">
+<h2>الأمان والخصوصية</h2>
+<ul>
+<li>رقم موبايلك بيظهر للسواق بعد ما يقبل طلبك بس.</li>
+<li>بتشوف اسم السواق ومكانه على الخريطة وهو في الطريق.</li>
+<li>الدفع كاش للسواق، ومفيش بيانات بطاقات في التطبيق.</li>
+<li>السعر بتتفق عليه مع السواق مباشرة.</li>
+</ul>
+</div>
+
 <div class="card">
 <h2>إزاي تثبّت على الأندرويد</h2>
 <ol>
 <li>دوس على زرار «تحميل التطبيق للأندرويد».</li>
 <li>لما التحميل يخلص افتح الملف من الإشعارات أو من مجلد التنزيلات.</li>
-<li>لو الموبايل قالك «التثبيت من مصدر غير معروف» دوس <b>الإعدادات</b> وفعّل <b>السماح من هذا المصدر</b> للمتصفح اللي بتستخدمه، وارجع.</li>
+<li>لو الموبايل قالك «التثبيت من مصدر غير معروف»، دوس <b>الإعدادات</b> وفعّل <b>السماح من هذا المصدر</b> للمتصفح اللي بتستخدمه، وارجع.</li>
 <li>دوس <b>تثبيت</b> وبعدها <b>فتح</b>.</li>
-<li>سجّل دخولك بالإيميل: هيجيلك كود على الإيميل اكتبه.</li>
+<li>سجّل دخولك بالإيميل واكتب الكود اللي هيجيلك.</li>
 </ol>
+<p class="note" style="margin-top:10px">لو معاك آيفون، افتح النسخة على المتصفح من الزرار اللي فوق.</p>
 </div>
-<div class="card note">
-التطبيق تجريبي ودلوقتي متاح خدمة طلبات التوصيل (أكل وشحنات وطرود) داخل طهطا. طلب المشاوير للركاب لسه مقفول. الرابط ده للتجربة بس، متشاركوش مع حد.
-</div>
+
+<div class="card note">التطبيق في مرحلة التجربة، وممكن تلاقي حاجات لسه بنحسّنها. الرابط ده للتجربة، من فضلك متشاركوش مع حد دلوقتي.</div>
 </main>
+<footer>مشاوير · طهطا، سوهاج، مصر</footer>
 <script>
 fetch('version.json',{cache:'no-store'}).then(r=>r.json()).then(v=>{document.getElementById('ver').textContent=v.version;document.getElementById('sz').textContent=v.mb;document.getElementById('dl').href='downloads/mashaweer-'+v.version+'.apk'}).catch(()=>{});
 </script>
