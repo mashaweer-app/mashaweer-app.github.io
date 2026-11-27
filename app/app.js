@@ -1,6 +1,6 @@
 'use strict';
 const IS_APK = location.protocol === 'file:' || /; wv\)/.test(navigator.userAgent);
-const CFG = Object.assign({API: '', GOOGLE_CLIENT_ID: ''}, window.MASHAWEER || {});
+const CFG = Object.assign({API: '', API2: null, GOOGLE_CLIENT_ID: ''}, window.MASHAWEER || {});
 const RIDES_ENABLED = true;
 const CENTER = [31.502, 26.769]; // طهطا
 const KEY = 'mashaweer.session';
@@ -8,9 +8,16 @@ let S = JSON.parse(localStorage.getItem(KEY) || 'null') || {token: '', user: nul
 const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const $app = document.getElementById('app');
 let tab = 'home', map = null, timer = null, watchId = null;
+const BK = 'mashaweer.base';
+function bases() { const l = [CFG.API2, CFG.API].filter((x, i, a) => x != null && x !== undefined && a.indexOf(x) === i); const w = localStorage.getItem(BK); if (w !== null && l.indexOf(w) > 0) { l.splice(l.indexOf(w), 1); l.unshift(w); } return l; }
 async function api(path, body) {
-  const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 25000);
-  const r = await fetch(CFG.API + path, {signal: ac.signal, method: body ? 'POST' : 'GET', headers: {'content-type': 'application/json', ...(S.token ? {authorization: 'Bearer ' + S.token} : {})}, body: body ? JSON.stringify(body) : undefined}).catch(() => null); clearTimeout(tm);
+  const opts = () => ({method: body ? 'POST' : 'GET', headers: {'content-type': 'application/json', ...(S.token ? {authorization: 'Bearer ' + S.token} : {})}, body: body ? JSON.stringify(body) : undefined});
+  const list = bases(); let r = null;
+  for (let i = 0; i < list.length && !r; i++) {
+    const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), i < list.length - 1 ? 8000 : 25000);
+    const x = await fetch(list[i] + path, {...opts(), signal: ac.signal}).catch(() => null); clearTimeout(tm);
+    if (x && ![502, 503, 504].includes(x.status)) { r = x; try { localStorage.setItem(BK, list[i]); } catch (e) {} }
+  }
   if (!r) throw new Error('مفيش اتصال أو السيرفر بطيء، جرّب تاني');
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && S.token && path !== '/auth/login') { S = {token: '', user: null}; save(); authView(); throw new Error(j.error || 'سجّل الدخول'); }
