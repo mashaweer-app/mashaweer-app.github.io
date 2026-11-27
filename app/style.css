@@ -69,3 +69,15 @@ textarea{min-height:70px}
 
 .ptr{position:absolute;top:56px;left:50%;margin-left:-60px;width:120px;text-align:center;background:#fff;color:var(--navy);font:700 13px inherit;font-family:inherit;padding:7px 0;border-radius:99px;box-shadow:0 2px 10px rgba(0,0,0,.2);z-index:15;pointer-events:none}
 .body{overscroll-behavior:contain}
+
+.stars{display:flex;justify-content:center;gap:6px;direction:ltr;margin-top:8px}.stars button{background:none;border:0;font-size:38px;color:#F5A623;padding:0 2px}
+.stats{grid-template-columns:repeat(3,1fr)!important}
+body.dk{background:#0a1020}
+.dk #app:not(.dark):not(.auth){--bg:#0f1626;--ink:#e8ecf5;--mut:#9aa6bd}
+.dk #app:not(.dark):not(.auth){background:#0f1626}
+.dk #app:not(.dark):not(.auth) .card,.dk #app:not(.dark):not(.auth) .tabs,.dk #app:not(.dark):not(.auth) #drawer .dpn,.dk #app:not(.dark):not(.auth) input,.dk #app:not(.dark):not(.auth) textarea,.dk #app:not(.dark):not(.auth) .seg button{background:#1a2438;color:#e8ecf5;border-color:#2a3650}
+.dk #app:not(.dark):not(.auth) .seg button.on{background:#243556}
+.dk #app:not(.dark):not(.auth) .btn.ghost{background:#243556;color:#e8ecf5}
+.dk #app:not(.dark):not(.auth) .tabs button.on{color:#F5A623}
+.dk #app:not(.dark):not(.auth) #drawer .dpn>button{color:#e8ecf5;border-color:#2a3650}
+.dk #app:not(.dark):not(.auth) #drawer .dpn>button svg{color:#F5A623}

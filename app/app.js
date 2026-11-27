@@ -66,18 +66,27 @@ function mountMap(el, onTap) {
 
 // سحب للتحديث
 (function () {
-  let y0 = null, dy = 0, el = null;
-  const ind = () => { if (!el) { el = document.createElement('div'); el.className = 'ptr'; $app.appendChild(el); } return el; };
-  const hide = () => { if (el) { el.remove(); el = null; } };
-  document.addEventListener('touchstart', e => { const b = e.target.closest && e.target.closest('.body'); y0 = null; if (!b || e.target.closest('.map') || document.getElementById('drawer') || b.scrollTop > 0) return; y0 = e.touches[0].clientY; dy = 0; }, {passive: true});
-  document.addEventListener('touchmove', e => { if (y0 == null) return; dy = e.touches[0].clientY - y0; if (dy > 20) { const i = ind(); i.textContent = dy > 80 ? 'سيب للتحديث' : 'اسحب للتحديث'; i.style.transform = 'translateY(' + Math.min(dy / 2, 50) + 'px)'; } else hide(); }, {passive: true});
-  document.addEventListener('touchend', () => { if (y0 == null) return; const ok = dy > 80; y0 = null;
-    if (!ok) return hide();
+  let y0 = null, dy = 0, el = null, lastMove = 0, shownAt = 0, busy = false;
+  const ind = () => { if (!el || !el.isConnected) { el = document.createElement('div'); el.className = 'ptr'; $app.appendChild(el); shownAt = Date.now(); } return el; };
+  const hide = () => { document.querySelectorAll('.ptr').forEach(x => x.remove()); el = null; };
+  const end = () => {
+    if (y0 == null) return; const ok = dy > 80; y0 = null; dy = 0;
+    if (!ok || busy) return hide();
     const f = window.__refresh || window.__ptr || (window.__tabs && S.token && S.user ? route : null);
     if (!f) return hide();
+    busy = true;
     try { f(); pollNt(); } catch (e) {}
-    el = null; ind().textContent = 'جاري التحديث...'; ind().style.transform = 'translateY(50px)';
-    setTimeout(hide, 1200); });
+    hide(); ind().textContent = 'جاري التحديث...'; ind().style.transform = 'translateY(50px)';
+    setTimeout(() => { hide(); busy = false; }, 1200);
+  };
+  document.addEventListener('touchstart', e => { hide(); y0 = null; const b = e.target.closest && e.target.closest('.body'); if (busy || !b || e.target.closest('.map') || document.getElementById('drawer') || b.scrollTop > 0) return; y0 = e.touches[0].clientY; dy = 0; lastMove = Date.now(); }, {passive: true});
+  document.addEventListener('touchmove', e => { if (y0 == null) return; lastMove = Date.now(); dy = e.touches[0].clientY - y0; if (dy > 20) { const i = ind(); i.textContent = dy > 80 ? 'سيب للتحديث' : 'اسحب للتحديث'; i.style.transform = 'translateY(' + Math.min(dy / 2, 50) + 'px)'; } else hide(); }, {passive: true});
+  ['touchend', 'touchcancel', 'blur'].forEach(ev => (ev === 'blur' ? window : document).addEventListener(ev, end, {passive: true}));
+  // حارس: لو الإصبع اتشال ومحصلش touchend، أو الشارة فضلت ظاهرة
+  setInterval(() => { const now = Date.now();
+    if (y0 != null && now - lastMove > 1500) end();
+    if (!busy && document.querySelector('.ptr') && y0 == null) hide();
+    if (document.querySelector('.ptr') && now - shownAt > 4000) { hide(); busy = false; } }, 250);
 })();
 // polling هادي: مفيش رسالة خطأ في الخلفية، وبنكرر تلقائي
 function quietPoll(fetcher, draw) {
@@ -113,7 +122,7 @@ function authView(mode = 'login', pre = {}) { window.__backFn = null; window.__a
      <label>كلمة السر</label><input id="pw" type="password" dir="ltr" autocomplete="current-password">
      <button class="btn" id="go">دخول</button>` :
     `<div class="roles"><button data-r="customer" class="${(pre.role || 'customer') === 'customer' ? 'on' : ''}">${I.user}<b>عميل</b><span>اطلب مشوار أو توصيل</span></button><button data-r="driver" class="${pre.role === 'driver' ? 'on' : ''}">${I.car}<b>سائق</b><span>استقبل الطلبات واكسب</span></button></div>
-     <div id="vehbox" style="display:${pre.role === 'driver' ? 'block' : 'none'}"><label>نوع مركبتك</label><div class="seg" id="veh"><button data-v="car" class="on">سيارة</button><button data-v="moto">موتوسيكل</button></div></div>
+     <div id="vehbox" style="display:${pre.role === 'driver' ? 'block' : 'none'}"><label>نوع مركبتك</label><div class="seg" id="veh"><button data-v="car" class="on">سيارة</button><button data-v="moto">موتوسيكل</button><button data-v="other">أخرى</button></div><input id="vt" maxlength="30" placeholder="اكتب نوع مركبتك (مثال: توكتوك، عجلة)" style="display:none;margin-top:8px"></div>
      <label>الاسم الثلاثي</label><input id="nm" value="${esc(pre.nm || '')}">
      <label>رقم الموبايل</label><input id="ph" inputmode="tel" dir="ltr" placeholder="01xxxxxxxxx" value="${esc(pre.ph || '')}">
      <label>البريد الإلكتروني (Gmail)</label><input id="em" dir="ltr" type="email" value="${esc(pre.em || '')}">
@@ -126,14 +135,16 @@ function authView(mode = 'login', pre = {}) { window.__backFn = null; window.__a
   const v = i => (document.getElementById(i)?.value || '').trim();
   let role = pre.role === 'driver' ? 'driver' : 'customer', vehicle = pre.vehicle || 'car';
   $app.querySelectorAll('.roles button').forEach(b => b.onclick = () => { role = b.dataset.r; $app.querySelectorAll('.roles button').forEach(x => x.classList.toggle('on', x === b)); document.getElementById('vehbox').style.display = role === 'driver' ? 'block' : 'none'; });
-  $app.querySelectorAll('#veh button').forEach(b => { b.classList.toggle('on', b.dataset.v === vehicle); b.onclick = () => { vehicle = b.dataset.v; $app.querySelectorAll('#veh button').forEach(x => x.classList.toggle('on', x === b)); }; });
+  $app.querySelectorAll('#veh button').forEach(b => { b.classList.toggle('on', b.dataset.v === vehicle); b.onclick = () => { vehicle = b.dataset.v; $app.querySelectorAll('#veh button').forEach(x => x.classList.toggle('on', x === b)); document.getElementById('vt').style.display = vehicle === 'other' ? 'block' : 'none'; }; });
   const btn = document.getElementById('go');
   if (login) btn.onclick = () => go(api('/auth/login', {identifier: v('id'), password: document.getElementById('pw').value}), r => done(r));
   else {
     let sent = false;
     btn.onclick = () => {
+      if (role === 'driver' && vehicle === 'other') { const vt0 = v('vt'); if (vt0.length < 2 || vt0.length > 30 || /[<>&"'`\\{}\[\]]/.test(vt0)) return toast('اكتب نوع مركبتك: ٢ إلى ٣٠ حرف من غير رموز'); }
       if (!sent) return go(api('/auth/request-code', {email: v('em')}), () => { sent = true; document.getElementById('codebox').style.display = 'block'; btn.textContent = 'إنشاء الحساب'; toast('بعتنا الكود على بريدك'); });
-      go(api('/auth/signup', {name: v('nm'), phone: v('ph'), email: v('em'), password: document.getElementById('pw').value, code: v('cd'), role, vehicle: role === 'driver' ? vehicle : undefined}), r => done(r));
+      const vt = v('vt'); if (role === 'driver' && vehicle === 'other' && (vt.length < 2 || vt.length > 30 || /[<>&"'`\\{}\[\]]/.test(vt))) return toast('اكتب نوع مركبتك: ٢ إلى ٣٠ حرف من غير رموز');
+      go(api('/auth/signup', {name: v('nm'), phone: v('ph'), email: v('em'), password: document.getElementById('pw').value, code: v('cd'), role, vehicle: role === 'driver' ? vehicle : undefined, vehicleText: role === 'driver' && vehicle === 'other' ? vt : undefined}), r => done(r));
     };
   }
   if (CFG.GOOGLE_CLIENT_ID && !IS_APK) loadGoogle();
@@ -216,9 +227,10 @@ function orderView(id) {
      <p>من: ${esc(o.from) || 'نقطة على الخريطة'}<br>إلى: ${esc(o.to) || 'نقطة على الخريطة'}</p>
      ${o.desc ? `<p>${esc(o.desc)}</p>` : ''}
      <div class="hint">رقم الطلب ${esc(o.id)} · ${fmt(o.at)}</div>
-     ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b></p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
+     ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
      ${o.driverLoc ? '<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة</div>' : ''}
-    </div>${o.status === 'new' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
+    </div>${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: <b>${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}</b></div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
+    document.querySelectorAll('#st [data-s]').forEach(b => b.onclick = () => go(api('/orders/' + id + '/rate', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); window.__refresh && window.__refresh(); }));
     if (o.driverLoc) { if (!map) mountMap('map', () => {}); if (map) { if (window._dm) window._dm.remove(); window._dm = new maplibregl.Marker({color: '#F5A623'}).setLngLat(o.driverLoc.ll).addTo(map); map.setCenter(o.driverLoc.ll); } }
     const cx = document.getElementById('cx'); if (cx) cx.onclick = () => go(api('/orders/' + id + '/cancel', {}), () => orderView(id));
   };
@@ -232,7 +244,7 @@ function ordersView() {
 
 function meView() {
   const u = S.user;
-  shell('حسابي', `<div class="card"><b>${esc(u.name)}</b><div class="hint" dir="ltr" style="text-align:right">${esc(u.email)}<br>${esc(u.phone || '')}</div><div class="hint">نوع الحساب: ${u.role === 'driver' ? 'سائق' + (u.vehicle ? ' (' + (u.vehicle === 'moto' ? 'موتوسيكل' : 'سيارة') + ')' : '') : 'عميل'}</div></div>
+  shell('حسابي', `<div class="card"><b>${esc(u.name)}</b><div class="hint" dir="ltr" style="text-align:right">${esc(u.email)}<br>${esc(u.phone || '')}</div><div class="hint">نوع الحساب: ${u.role === 'driver' ? 'سائق' + (u.vehicle ? ' (' + (u.vehicle === 'moto' ? 'موتوسيكل' : u.vehicle === 'other' ? esc(u.vehicleText || 'أخرى') : 'سيارة') + ')' : '') : 'عميل'}</div></div>
    ${u.role === 'driver' ? '<button class="btn ghost" id="drv">فتح شاشة السائق</button>' : ''}
    <button class="btn ghost" id="menu2">القائمة</button>
    <button class="btn ghost" id="out">تسجيل الخروج</button>
@@ -253,7 +265,7 @@ function driverView() { window.__backFn = null;
     el.innerHTML = `<div class="sw"><span class="dot ${online ? '' : 'off'}"></span>${online ? 'متصل الآن' : 'غير متصل'}</div>
      <div class="power ${online ? '' : 'off'}" id="pw"><div>${I.car}</div></div>
      <p style="text-align:center">${online ? (open.length || d.mine.length ? '' : 'في انتظار طلبات جديدة...') : 'اضغط للاتصال واستقبال الطلبات'}</p>
-     <div class="stats"><div><b>${ar(d.done)}</b><span>توصيلات مكتملة</span></div><div><b>${ar(d.mine.length)}</b><span>طلبات جارية</span></div></div>
+     <div class="stats"><div><b>${ar(d.done)}</b><span>توصيلات مكتملة</span></div><div><b>${ar(d.mine.length)}</b><span>طلبات جارية</span></div><div><b>${d.rating ? d.rating + ' ★' : '-'}</b><span>تقييمك${d.ratings ? ' (' + d.ratings + ')' : ''}</span></div></div>
      ${d.mine.map(o => `<div class="card dc"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a></div>
        <button class="btn or" data-n="${o.id}">${o.status === 'accepted' ? 'تم استلام الغرض' : 'تم التوصيل'}</button></div>`).join('')}
      ${open.map(o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}
@@ -304,9 +316,9 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = (window.MASHAWEER && window.MASHAWEER.VERSION) || '1.5';
+const VER = (window.MASHAWEER && window.MASHAWEER.VERSION) || '1.6';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
-function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; } catch (e) {} }
+function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
 function closeMenu() { const m = document.getElementById('drawer'); if (m) m.remove(); if (window.__backFn === closeMenu) window.__backFn = null; }
 function openMenu() {
@@ -338,9 +350,11 @@ about: `<h3>عن مشاوير</h3><p>مشاوير تطبيق للمشاوير و
 function settingsView() {
   const cur = localStorage.getItem('mashaweer.fs') || 'm';
   shell('الإعدادات', `<div class="card"><b>حجم الخط</b><div class="seg" id="fs" style="margin-top:10px">${[['s', 'صغير'], ['m', 'عادي'], ['l', 'كبير'], ['xl', 'كبير جداً']].map(([k, l]) => `<button data-k="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
+  <div class="card"><b>الشكل</b><div class="seg" id="th" style="margin-top:10px"><button data-k="light" class="${localStorage.getItem('mashaweer.theme') !== 'dark' ? 'on' : ''}">فاتح</button><button data-k="dark" class="${localStorage.getItem('mashaweer.theme') === 'dark' ? 'on' : ''}">داكن</button></div></div>
   <div class="card"><b>الإصدار</b><div class="hint">مشاوير ${VER}</div><button class="btn ghost" id="upd2">التحقق من التحديثات</button></div>
   <div class="card"><b>الحساب</b><div class="hint">${esc(S.user ? S.user.email : '')}</div><button class="btn ghost" id="out2">تسجيل الخروج</button></div>`, {back: () => route(), tabs: false});
   $app.querySelectorAll('#fs button').forEach(b => b.onclick = () => { localStorage.setItem('mashaweer.fs', b.dataset.k); applyFs(); settingsView(); });
+  $app.querySelectorAll('#th button').forEach(b => b.onclick = () => { localStorage.setItem('mashaweer.theme', b.dataset.k); applyFs(); settingsView(); });
   document.getElementById('out2').onclick = logout;
   document.getElementById('upd2').onclick = () => fetch(SITE_URL + 'version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => toast(v.versionCode > (CFG.CODE || 0) ? 'فيه إصدار أحدث: ' + v.version + '، هتلاقي شريط التحديث فوق' : 'إنت على آخر إصدار')).catch(() => toast('مفيش اتصال'));
 }
