@@ -1,4 +1,5 @@
 'use strict';
+const IS_APK = location.protocol === 'file:' || /; wv\)/.test(navigator.userAgent);
 const CFG = Object.assign({API: '', GOOGLE_CLIENT_ID: ''}, window.MASHAWEER || {});
 const RIDES_ENABLED = true;
 const CENTER = [31.502, 26.769]; // طهطا
@@ -8,14 +9,15 @@ const save = () => localStorage.setItem(KEY, JSON.stringify(S));
 const $app = document.getElementById('app');
 let tab = 'home', map = null, timer = null, watchId = null;
 async function api(path, body) {
-  const r = await fetch(CFG.API + path, {method: body ? 'POST' : 'GET', headers: {'content-type': 'application/json', ...(S.token ? {authorization: 'Bearer ' + S.token} : {})}, body: body ? JSON.stringify(body) : undefined}).catch(() => null);
-  if (!r) throw new Error('مفيش اتصال بالإنترنت');
+  const ac = new AbortController(); const tm = setTimeout(() => ac.abort(), 25000);
+  const r = await fetch(CFG.API + path, {signal: ac.signal, method: body ? 'POST' : 'GET', headers: {'content-type': 'application/json', ...(S.token ? {authorization: 'Bearer ' + S.token} : {})}, body: body ? JSON.stringify(body) : undefined}).catch(() => null); clearTimeout(tm);
+  if (!r) throw new Error('مفيش اتصال أو السيرفر بطيء، جرّب تاني');
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && S.token && path !== '/auth/login') { S = {token: '', user: null}; save(); authView(); throw new Error(j.error || 'سجّل الدخول'); }
   if (!r.ok) throw new Error(j.error || 'حصل خطأ');
   return j;
 }
-const go = (p, ok) => p.then(ok).catch(e => toast(e.message));
+const go = (p, ok) => { const bt = document.getElementById('go'), old = bt && bt.textContent; if (bt) { bt.disabled = true; bt.textContent = 'جاري التنفيذ...'; } const back = () => { if (bt && document.body.contains(bt)) { bt.disabled = false; if (bt.textContent === 'جاري التنفيذ...') bt.textContent = old; } }; return p.then(r => { back(); return ok(r); }).catch(e => { back(); toast(e.message || 'حصل خطأ، جرّب تاني'); }); };
 const KIND = {food: 'توصيل الطلبات', parcel: 'توصيل الأغراض', ride: 'مشاوير الركاب'};
 const ST = {new: ['جديد', 's-new'], accepted: ['تم القبول', 's-acc'], picked: ['تم الاستلام', 's-pick'], done: ['تم التوصيل', 's-done'], cancelled: ['ملغي', 's-can']};
 const I = {
@@ -79,7 +81,7 @@ function authView(mode = 'login', pre = {}) {
      <label>كلمة السر (٨ حروف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="new-password">
      <div id="codebox" style="display:none"><label>كود التحقق اللي وصلك على البريد</label><input id="cd" inputmode="numeric" dir="ltr" maxlength="6"></div>
      <button class="btn" id="go">إرسال كود التحقق</button>`}
-   ${CFG.GOOGLE_CLIENT_ID && location.protocol !== 'file:' ? '<div class="or">أو</div><div id="gbtn" style="display:flex;justify-content:center"></div>' : ''}
+   ${CFG.GOOGLE_CLIENT_ID && !IS_APK ? '<div class="or">أو</div><div id="gbtn" style="display:flex;justify-content:center"></div>' : ''}
   </div></div>`;
   $app.querySelectorAll('#am button').forEach(b => b.onclick = () => authView(b.dataset.m));
   const v = i => (document.getElementById(i)?.value || '').trim();
@@ -92,7 +94,7 @@ function authView(mode = 'login', pre = {}) {
       go(api('/auth/signup', {name: v('nm'), phone: v('ph'), email: v('em'), password: document.getElementById('pw').value, code: v('cd')}), r => done(r));
     };
   }
-  if (CFG.GOOGLE_CLIENT_ID && location.protocol !== 'file:') loadGoogle();
+  if (CFG.GOOGLE_CLIENT_ID && !IS_APK) loadGoogle();
 }
 function done(r) { S.token = r.token; S.user = r.user; save(); tab = 'home'; r.needsPhone ? phoneView() : route(); }
 function loadGoogle() {
@@ -224,11 +226,26 @@ function startGps() {
 }
 function stopGps() { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; }
 
+const EYE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6b7a90" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
+const EYE_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6b7a90" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"/></svg>';
+function addEyes() {
+  document.querySelectorAll('input[type=password]:not([data-eye]), input[data-eye="0"]').forEach(i => {
+    i.dataset.eye = '1';
+    const w = document.createElement('div'); w.style.cssText = 'position:relative';
+    i.parentNode.insertBefore(w, i); w.appendChild(i); i.style.paddingLeft = '46px';
+    const b = document.createElement('button'); b.type = 'button'; b.setAttribute('aria-label', 'إظهار كلمة السر'); b.innerHTML = EYE;
+    b.style.cssText = 'position:absolute;left:4px;top:50%;transform:translateY(-50%);width:40px;height:40px;border:0;background:transparent;display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer';
+    b.onclick = () => { const show = i.type === 'password'; i.type = show ? 'text' : 'password'; b.innerHTML = show ? EYE_OFF : EYE; b.setAttribute('aria-label', show ? 'إخفاء كلمة السر' : 'إظهار كلمة السر'); };
+    w.appendChild(b);
+  });
+}
+new MutationObserver(addEyes).observe(document.body, {childList: true, subtree: true}); addEyes();
+
 function checkUpdate() {
   const SITE = 'https://mashaweer-app.github.io';
   fetch(SITE + '/version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
     if (!(v.versionCode > (CFG.CODE || 0)) || document.getElementById('upd')) return;
-    const isApk = location.protocol === 'file:';
+    const isApk = IS_APK;
     const b = document.createElement('div'); b.id = 'upd';
     b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:9999;background:#F5A623;color:#14284B;padding:12px 14px;display:flex;gap:10px;align-items:center;justify-content:space-between;font-weight:bold;font-family:inherit';
     b.innerHTML = '<span>فيه تحديث جديد متاح الآن (' + v.version + ')</span><a style="background:#14284B;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none" href="' + (isApk ? SITE + '/' : 'javascript:location.reload()') + '">' + (isApk ? 'حدّث الآن' : 'تحديث') + '</a>';

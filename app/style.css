@@ -45,7 +45,7 @@ textarea{min-height:70px}
 .stats b{display:block;font-size:22px}.stats span{font-size:12px;color:var(--mut)}
 .sw{display:flex;align-items:center;gap:8px}.dot{width:10px;height:10px;border-radius:50%;background:#2fd36b}.dot.off{background:#8a93a6}
 .lock{font-size:12px;color:var(--mut);text-align:center;margin-top:16px}
-.toast{position:absolute;bottom:90px;left:20px;right:20px;background:#222;color:#fff;padding:12px;border-radius:12px;text-align:center;z-index:10}
+.toast{position:fixed;bottom:90px;left:20px;right:20px;background:#222;color:#fff;padding:12px;border-radius:12px;text-align:center;z-index:10}
 #app.auth{background:linear-gradient(180deg,var(--navy),var(--navy2));overflow-y:auto}
 .authbox{padding:28px 18px;text-align:center;color:#fff}.authbox h1{margin:0;font-size:38px}.authbox .tag{color:var(--orange);margin:4px 0 18px}
 .authbox .card{color:var(--ink);text-align:right}.or{text-align:center;color:var(--mut);margin:14px 0 8px;font-size:13px}
