@@ -18,7 +18,7 @@ function ld(v){var q=v?'?v='+v:'';var l=document.createElement('link');l.rel='st
 var c=document.createElement('script');c.src='config.js'+q;c.onload=c.onerror=function(){var a=document.createElement('script');a.src='app.js'+q;document.body.appendChild(a)};document.body.appendChild(c)}
 if(location.protocol==='file:'){ld('');return}
 var done=false,go=function(v){if(done)return;done=true;ld(v)};setTimeout(function(){go('')},4000);
-fetch('/version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){go(j.versionCode)}).catch(function(){go('')});
+fetch('/version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){go(j.web||j.versionCode)}).catch(function(){go('')});
 })();</script>
 <script>setTimeout(function(){if(window.__booted)return;var a=document.getElementById('app');a.innerHTML='<div style="padding:40px 24px;text-align:center;color:#fff;font-family:sans-serif"><h2>التطبيق اتأخر في التحميل</h2><p>اتأكد إن النت شغال وجرّب تاني</p><button id="rt" style="background:#F5A623;color:#14284B;border:0;border-radius:12px;padding:14px 28px;font-size:18px;font-weight:bold">إعادة المحاولة</button><p dir="ltr" style="opacity:.5;font-size:11px">'+(window.__errs.slice(0,2).join(" | "))+'</p></div>';a.style.background='#14284B';document.getElementById('rt').onclick=function(){location.reload()}},8000);</script>
 </body>
