@@ -1,0 +1,57 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>لوحة مالك مشاوير</title>
+<style>
+:root{--navy:#14284B;--or:#F5A623;--bg:#f2f4f9;--tx:#1b2433;--mu:#667085}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,sans-serif;background:var(--bg);color:var(--tx)}
+header{background:var(--navy);color:#fff;padding:14px 16px;display:flex;align-items:center;justify-content:space-between}header h1{font-size:18px;margin:0}
+main{max-width:980px;margin:0 auto;padding:14px}.card{background:#fff;border-radius:14px;padding:14px;margin:0 0 12px;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+h2{font-size:16px;margin:0 0 10px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
+.k{background:#f7f9fd;border-radius:12px;padding:12px}.k b{display:block;font-size:24px;color:var(--navy)}.k span{font-size:12px;color:var(--mu)}
+button,select,input{font:inherit;padding:10px 12px;border-radius:10px;border:1px solid #cfd6e4;background:#fff}button.p{background:var(--navy);color:#fff;border:0;cursor:pointer}button.g{background:#e8ecf5;border:0;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:13px}th,td{padding:8px 6px;border-bottom:1px solid #edf0f6;text-align:right;white-space:nowrap}.sc{overflow-x:auto}
+.bars{display:flex;align-items:flex-end;gap:4px;height:90px}.bars div{flex:1;background:var(--or);border-radius:4px 4px 0 0;min-height:2px;position:relative}.bars small{position:absolute;top:-16px;left:0;right:0;text-align:center;font-size:10px}
+.lbl{display:flex;gap:4px;font-size:10px;color:var(--mu)}.lbl span{flex:1;text-align:center}
+.hint{font-size:12px;color:var(--mu)}.err{color:#b3262c;font-size:13px;min-height:18px}.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.tag{padding:2px 8px;border-radius:10px;background:#fde8e8;color:#b3262c;font-size:11px}
+#login{max-width:420px;margin:40px auto}#login input{width:100%;margin:6px 0}
+</style></head><body>
+<header><h1>لوحة مالك مشاوير</h1><div class="row"><button class="g" id="rf" hidden>تحديث</button><button class="g" id="so" hidden>خروج</button></div></header>
+<main>
+<div id="login" class="card"><h2>دخول المالك</h2><p class="hint">للمالك فقط. بنبعت كود على إيميل المالك.</p>
+<input id="em" type="email" dir="ltr" placeholder="إيميل المالك" autocomplete="email"><button class="p" id="sc" style="width:100%">ابعتلي الكود</button>
+<div id="cs" hidden><input id="cd" dir="ltr" inputmode="numeric" maxlength="6" placeholder="كود من ٦ أرقام"><button class="p" id="lg" style="width:100%">دخول</button></div>
+<div id="gw" hidden><p class="hint" style="text-align:center">أو</p><div id="gb" style="display:flex;justify-content:center"></div></div>
+<div class="err" id="er"></div></div>
+<div id="app" hidden></div>
+</main>
+<script>
+const API='https://mashaweer-api-v3.mashaweer-project.workers.dev',GID='839978033772-gifmqckk0b97g647lvsuvnmq1pl430j3.apps.googleusercontent.com';
+const $=id=>document.getElementById(id),esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ar=n=>Number(n||0).toLocaleString('ar-EG');let T=sessionStorage.getItem('ot')||'';
+async function call(p,b,t){const r=await fetch(API+p,{method:b?'POST':'GET',headers:{'content-type':'application/json',...(t?{authorization:'Bearer '+t}:{})},body:b?JSON.stringify(b):undefined});let j={};try{j=await r.json()}catch(e){}if(!r.ok){const e=new Error(j.error||'خطأ '+r.status);e.status=r.status;throw e}return j}
+const er=m=>{$('er').textContent=m||''};
+$('sc').onclick=async()=>{er();try{await call('/owner/request-code',{email:$('em').value});$('cs').hidden=false;er('لو الإيميل بتاع المالك هيوصلك كود خلال دقيقة.')}catch(e){er(e.message)}};
+$('lg').onclick=async()=>{er();try{const j=await call('/owner/login',{email:$('em').value,code:$('cd').value});start(j.token)}catch(e){er(e.message)}};
+function gis(){const s=document.createElement('script');s.src='https://accounts.google.com/gsi/client';s.onload=()=>{google.accounts.id.initialize({client_id:GID,callback:async x=>{er();try{const j=await call('/owner/google',{credential:x.credential});start(j.token)}catch(e){er(e.message)}}});google.accounts.id.renderButton($('gb'),{theme:'outline',size:'large'});$('gw').hidden=false};document.head.appendChild(s)}
+function out(){T='';sessionStorage.removeItem('ot');$('app').hidden=true;$('app').innerHTML='';$('login').hidden=false;$('rf').hidden=$('so').hidden=true}
+$('so').onclick=out;$('rf').onclick=()=>load();
+function start(t){T=t;sessionStorage.setItem('ot',t);load()}
+const MN=['يناير','فبراير','مارس','أبريل','مايو','يونيو','يوليو','أغسطس','سبتمبر','أكتوبر','نوفمبر','ديسمبر'];const mname=m=>MN[+m.slice(5,7)-1]+' '+m.slice(0,4);
+let D=null,SEL=null;
+async function load(){try{const[o,d,u,p,r]=await Promise.all([call('/admin/overview',null,T),call('/admin/drivers',null,T),call('/admin/users',null,T),call('/admin/problems',null,T),call('/admin/reports',null,T)]);D={o,d,u,p,r};$('login').hidden=true;$('app').hidden=false;$('rf').hidden=$('so').hidden=false;render()}catch(e){if(e.status===401||e.status===404||e.status===403){out();er('الدخول ده مش للمالك أو انتهت الجلسة. سجّل دخول تاني.')}else{$('app').hidden=false;$('app').innerHTML='<div class="card err">'+esc(e.message)+'</div>'}}}
+function k(v,l){return '<div class="k"><b>'+v+'</b><span>'+l+'</span></div>'}
+function render(){const{o,d,u,p,r}=D;const ms=o.months.slice();const cur=SEL||(ms.length?ms[ms.length-1].m:null);SEL=cur;const m=ms.find(x=>x.m===cur)||{};
+const totOwed=d.drivers.reduce((a,x)=>a+x.commission.owed,0),totPaid=d.drivers.reduce((a,x)=>a+x.commission.paid,0);
+const mx=Math.max(1,...o.days.map(x=>x.n));
+let h='<div class="card"><h2>المستخدمين</h2><div class="grid">'+k(ar(u.total),'كل الحسابات')+k(ar(u.customers.length),'عملاء')+k(ar(u.drivers.length),'سواقين')+'</div><p class="hint"><a href="#" id="ul">عرض الأسماء</a></p><div id="ulist" hidden>'+list('عملاء',u.customers)+list('سواقين',u.drivers)+'</div></div>';
+h+='<div class="card"><h2>الأرباح (عمولة '+ar(o.rate)+'٪ على الطلبات المنفذة)</h2><div class="grid">'+k(ar(o.volume.total)+' ج','قيمة الطلبات المنفذة (الأسعار المتفق عليها)')+k(ar(totOwed)+' ج','إجمالي العمولة المستحقة')+k(ar(totPaid)+' ج','اتسدد')+k(ar(Math.max(0,totOwed-totPaid))+' ج','لسه متبقي على السواقين')+'</div></div>';
+h+='<div class="card"><h2>الطلبات</h2><div class="grid">'+k(ar(Object.values(o.orders).reduce((a,b)=>a+b,0)),'الإجمالي')+k(ar(o.orders.done||0),'مكتملة')+k(ar((o.orders.new||0)+(o.orders.accepted||0)+(o.orders.picked||0)),'شغالة')+k(ar(o.orders.cancelled||0),'ملغية')+'</div></div>';
+h+='<div class="card"><h2>تحليل حسب الفترة</h2><div class="row"><select id="ms">'+ms.map(x=>'<option value="'+esc(x.m)+'"'+(x.m===cur?' selected':'')+'>'+esc(mname(x.m))+'</option>').join('')+'</select></div><div class="grid" style="margin-top:10px">'+k(ar(m.orders),'طلبات')+k(ar(m.done),'مكتملة')+k(ar(m.cancelled),'ملغية')+k(ar(m.volume)+' ج','قيمة المنفذ')+k(ar(m.commission)+' ج','عمولة الشهر')+k(ar(m.paid)+' ج','سداد اتسجل')+k(ar(m.newCustomers),'عملاء جداد')+k(ar(m.newDrivers),'سواقين جداد')+k(ar(m.problems),'مشاكل مبلّغ عنها')+k(ar(m.reports),'بلاغات شات')+'</div>';
+h+='<div class="sc" style="margin-top:12px"><table><tr><th>الشهر</th><th>طلبات</th><th>مكتملة</th><th>ملغية</th><th>قيمة المنفذ</th><th>عمولة</th><th>مسدد</th><th>مشاكل</th><th>بلاغات</th></tr>'+ms.slice().reverse().map(x=>'<tr><td>'+esc(mname(x.m))+'</td><td>'+ar(x.orders)+'</td><td>'+ar(x.done)+'</td><td>'+ar(x.cancelled)+'</td><td>'+ar(x.volume)+'</td><td>'+ar(x.commission)+'</td><td>'+ar(x.paid)+'</td><td>'+ar(x.problems)+'</td><td>'+ar(x.reports)+'</td></tr>').join('')+'</table></div></div>';
+h+='<div class="card"><h2>الطلبات آخر ١٤ يوم</h2><div class="bars">'+o.days.map(x=>'<div style="height:'+Math.round(x.n/mx*100)+'%"><small>'+ar(x.n)+'</small></div>').join('')+'</div><div class="lbl">'+o.days.map(x=>'<span>'+esc(x.d.slice(8))+'</span>').join('')+'</div><p class="hint">التاريخ بتوقيت UTC.</p></div>';
+h+='<div class="card"><h2>السواقين والعمولة</h2><div class="sc"><table><tr><th>السائق</th><th>مكتملة</th><th>الأرباح</th><th>العمولة</th><th>اتسدد</th><th>مستحق</th><th></th></tr>'+d.drivers.map(x=>'<tr><td>'+esc(x.name)+'</td><td>'+ar(x.done)+'</td><td>'+ar(x.earned)+'</td><td>'+ar(x.commission.owed)+'</td><td>'+ar(x.commission.paid)+'</td><td>'+ar(x.commission.balance)+'</td><td>'+(x.commission.locked?'<span class="tag">موقوف</span>':'')+'</td></tr>').join('')+'</table></div></div>';
+h+='<div class="card"><h2>الشكاوى والمشاكل ('+ar(p.problems.length)+')</h2>'+(p.problems.length?p.problems.map(x=>'<div style="border-bottom:1px solid #edf0f6;padding:8px 0"><b>'+esc({bug:'عطل',user:'مشكلة مع شخص',safety:'أمان',other:'أخرى'}[x.kind]||x.kind)+'</b> · '+(x.status==='done'?'تم':'<span class="tag">جديد</span>')+' <span class="hint">'+esc(x.name)+' · '+esc(x.email)+(x.phone?' · '+esc(x.phone):'')+(x.order_id?' · طلب '+esc(x.order_id):'')+' · '+esc(String(x.created_at).slice(0,16).replace('T',' '))+'</span><p style="margin:6px 0">'+esc(x.body)+'</p></div>').join(''):'<p class="hint">مفيش</p>')+'</div>';
+h+='<div class="card"><h2>بلاغات الشات ('+ar(r.reports.length)+')</h2>'+(r.reports.length?r.reports.map(x=>'<div style="border-bottom:1px solid #edf0f6;padding:8px 0"><b>'+esc(x.reporter)+' بلّغ عن '+esc(x.reported)+'</b> <span class="hint">طلب '+esc(x.order_id||'-')+' · '+esc(String(x.created_at).slice(0,16).replace('T',' '))+'</span><p style="margin:6px 0">'+esc(x.reason||'')+'</p>'+(x.chat.length?'<div class="hint">'+x.chat.map(c=>esc(c.sender_id===x.reporter_id?x.reporter:x.reported)+': '+esc(c.body)).join('<br>')+'</div>':'')+'</div>').join(''):'<p class="hint">مفيش</p>')+'</div>';
+h+='<p class="hint">آخر تحديث: '+esc(new Date(o.at).toLocaleString('ar-EG'))+'. الصفحة دي بتعرض بيانات حقيقية بس بعد دخول المالك، ومفيش بيانات مكتوبة جواها.</p>';
+$('app').innerHTML=h;$('ms').onchange=e=>{SEL=e.target.value;render()};$('ul').onclick=e=>{e.preventDefault();$('ulist').hidden=!$('ulist').hidden}}
+function list(t,a){return '<p><b>'+t+' ('+ar(a.length)+')</b></p>'+a.map(x=>'<div class="hint">'+esc(x.name)+' · '+esc(x.email)+(x.phone?' · '+esc(x.phone):'')+'</div>').join('')}
+gis();if(T)load();
+</script></body></html>
