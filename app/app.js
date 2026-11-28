@@ -176,8 +176,35 @@ function termsGate() {
   document.getElementById('tout').onclick = logout;
   document.getElementById('tgo').onclick = () => { if (!document.getElementById('tg').checked) return toast('لازم تعلّم على الموافقة'); go(api('/me/terms', {version: TERMS_V}), r => { S.user = r.user; save(); route(); }); };
 }
+
+// ---- إعداد الإشعارات (أندرويد فقط) ----
+function nDiag() { try { if (window.AndroidBridge && AndroidBridge.diag) return JSON.parse(AndroidBridge.diag() || '{}'); } catch (e) {} return null; }
+function nFmt(ts) { if (!ts) return 'لسه مفيش'; try { return new Date(ts).toLocaleTimeString('ar-EG', {hour: '2-digit', minute: '2-digit', second: '2-digit'}); } catch (e) { return '-'; } }
+function notifPanel() {
+  const d = nDiag(); if (!d) return '';
+  const ok = x => x ? 'تمام' : 'لا';
+  return `<div id="npanel"><div class="hint">الإشعارات مسموحة: ${ok(d.notif)} · قناة الطلبات: ${d.chan >= 4 ? 'تمام' : d.chan < 0 ? 'هتتعمل مع أول إشعار' : 'لا (مستواها قليل)'} · البطارية بدون قيود: ${ok(d.battery)}<br>تسجيل الجهاز للإشعارات: ${d.tokstat ? esc(d.tokstat.split(' @ ')[0] === '200' ? 'تمام' : 'مشكلة، كود ' + d.tokstat.split(' @ ')[0]) : 'لسه'} · آخر إشعار وصل والتطبيق مفتوح: ${nFmt(d.lastpush)}<br><span dir="ltr">${esc(d.brand || '')} · Android ${esc(String(d.sdk || ''))}</span></div>
+  <button class="btn" id="n1">١. السماح بالإشعارات</button><button class="btn" id="n2">٢. البطارية: بدون قيود</button><button class="btn" id="n3">٣. فتح إعدادات التشغيل التلقائي</button><button class="btn ghost" id="n4">٤. ابعتلي إشعار تجريبي بعد ١٥ ثانية</button>
+  <div class="hint">التشغيل التلقائي في بعض الموبايلات (شاومي، سامسونج، أوبو...) أندرويد مبيسمحش للتطبيق يفعّله بنفسه. بنفتحلك الصفحة، وإنت بس بتشغّل مشاوير فيها. بعد زر ٤ اقفل التطبيق وانتظر.</div></div>`;
+}
+function notifBind(root) {
+  const g = id => root.querySelector('#' + id); if (!g('n1')) return;
+  const rf = () => setTimeout(() => { const p = root.querySelector('#npanel'); if (p) { p.outerHTML = notifPanel(); notifBind(root); } }, 1500);
+  g('n1').onclick = () => { try { AndroidBridge.reqNotif(); } catch (e) {} rf(); };
+  g('n2').onclick = () => { try { AndroidBridge.reqBattery(); } catch (e) {} rf(); };
+  g('n3').onclick = () => { try { AndroidBridge.openAutostart(); } catch (e) {} };
+  g('n4').onclick = () => api('/push-test', {delay: 15}).then(() => toast('هيوصلك إشعار بعد ١٥ ثانية. اقفل التطبيق دلوقتي')).catch(er => toast(er.message));
+}
+function notifOnboard() {
+  try { if (!S.token || !nDiag() || localStorage.getItem('mashaweer.onb2') === '1' || document.getElementById('nob')) return; } catch (e) { return; }
+  const b = document.createElement('div'); b.id = 'nob'; b.className = 'ubox-wrap';
+  b.style.cssText = 'position:fixed;inset:0;z-index:99;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;padding:16px;overflow:auto';
+  b.innerHTML = '<div class="card" style="max-width:420px;width:100%"><h3>خلّي الإشعارات توصلك</h3><p class="hint">عشان توصلك الطلبات والرسايل حتى والتطبيق مقفول، فعّل الخطوات دي مرة واحدة.</p>' + notifPanel() + '<button class="btn ghost" id="nobx">تم، كمّل</button></div>';
+  document.body.appendChild(b); notifBind(b);
+  b.querySelector('#nobx').onclick = () => { try { localStorage.setItem('mashaweer.onb2', '1'); } catch (e) {} b.remove(); };
+}
 let custSynced = false;
-function route() { if (S.token && S.user && S.user.role !== 'driver' && !custSynced) { custSynced = true; watchBg(true); } if (S.token && S.user && S.user.termsOk === false) return termsGate(); if (S.token && S.user && S.user.role === 'driver' && tab !== 'me') return driverView(); tab === 'orders' ? ordersView() : tab === 'me' ? meView() : homeView(); }
+function route() { if (S.token && S.user && S.user.role !== 'driver' && !custSynced) { custSynced = true; watchBg(true); } if (S.token && S.user && S.user.termsOk !== false) setTimeout(notifOnboard, 1200); if (S.token && S.user && S.user.termsOk === false) return termsGate(); if (S.token && S.user && S.user.role === 'driver' && tab !== 'me') return driverView(); tab === 'orders' ? ordersView() : tab === 'me' ? meView() : homeView(); }
 
 function homeView() { if (S.user && S.user.role === 'driver') return driverView();
   shell('مشاوير', `
@@ -472,8 +499,9 @@ function settingsView() {
   shell('الإعدادات', `<div class="card"><b>حجم الخط</b><div class="seg" id="fs" style="margin-top:10px">${[['s', 'صغير'], ['m', 'عادي'], ['l', 'كبير'], ['xl', 'كبير جداً']].map(([k, l]) => `<button data-k="${k}" class="${cur === k ? 'on' : ''}">${l}</button>`).join('')}</div></div>
   <div class="card"><b>الشكل</b><div class="seg" id="th" style="margin-top:10px"><button data-k="light" class="${localStorage.getItem('mashaweer.theme') !== 'dark' ? 'on' : ''}">فاتح</button><button data-k="dark" class="${localStorage.getItem('mashaweer.theme') === 'dark' ? 'on' : ''}">داكن</button></div></div>
   <div class="card"><b>الإصدار</b><div class="hint">مشاوير ${VER} · نسخة الويب ${esc(CFG.WEB || '-')}</div><div class="hint" dir="ltr" style="text-align:right;font-size:11px">installed code: ${SHELL.code || 'unknown'} (${SHELL.via || 'none'}) · server code: ${window.__srv || '?'}</div><button class="btn ghost" id="upd2">التحقق من التحديثات</button></div>
-  <div class="card"><b>الحساب</b><div class="hint">${esc(S.user ? S.user.email : '')}</div><button class="btn ghost" id="out2">تسجيل الخروج</button></div>`, {back: () => route(), tabs: false});
+  ${nDiag() ? '<div class="card"><b>الإشعارات</b>' + notifPanel() + '</div>' : ''}<div class="card"><b>الحساب</b><div class="hint">${esc(S.user ? S.user.email : '')}</div><button class="btn ghost" id="out2">تسجيل الخروج</button></div>`, {back: () => route(), tabs: false});
   $app.querySelectorAll('#fs button').forEach(b => b.onclick = () => { localStorage.setItem('mashaweer.fs', b.dataset.k); applyFs(); settingsView(); });
+  notifBind($app);
   $app.querySelectorAll('#th button').forEach(b => b.onclick = () => { localStorage.setItem('mashaweer.theme', b.dataset.k); applyFs(); settingsView(); });
   document.getElementById('out2').onclick = logout;
   document.getElementById('upd2').onclick = () => fetch(SITE_URL + 'version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => { window.__srv = v.versionCode; toast(!SHELL.code ? 'مش قادر أعرف إصدار التطبيق المثبت' : Number(v.versionCode) > SHELL.code ? 'فيه إصدار أحدث: ' + v.version + '، هيظهرلك تنبيه التحديث' : 'إنت على آخر إصدار'); }).catch(() => toast('مفيش اتصال'));
