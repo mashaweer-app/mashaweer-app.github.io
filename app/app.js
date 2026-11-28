@@ -244,8 +244,8 @@ function orderForm(kind) {
   shell(KIND[kind], `
   <div class="card">
    ${isRide ? `<label>نوع المركبة</label><div class="seg" id="veh"><button data-v="car" class="on">سيارة</button><button data-v="moto">موتوسيكل</button><button data-v="tuk">توكتوك</button></div><div class="hint">السعر يُتفق عليه مع السائق.</div>` : ''}
-   <label>${kind === 'food' ? 'المحل / المطعم (الاستلام من)' : isRide ? 'من (موقعك)' : 'الاستلام من'}</label><input id="from" placeholder="اكتب العنوان أو اسم المكان">
-   <label>${isRide ? 'إلى (وجهتك)' : 'التوصيل إلى'}</label><input id="to" placeholder="اكتب العنوان أو اسم المكان">
+   <label>${kind === 'food' ? 'المحل / المطعم (الاستلام من)' : isRide ? 'من (موقعك)' : 'الاستلام من'}</label><input id="from" placeholder="اكتب العنوان أو اسم المكان"><div id="pl-from"></div>
+   <label>${isRide ? 'إلى (وجهتك)' : 'التوصيل إلى'}</label><input id="to" placeholder="اكتب العنوان أو اسم المكان"><div id="pl-to"></div>
    <label>حدد على الخريطة</label>
    <div class="seg" id="m"><button data-m="from" class="on">نقطة الاستلام</button><button data-m="to">نقطة التوصيل</button></div>
    <div class="map" id="map"></div><div class="hint">اضغط على الخريطة لتحديد الموقع (اختياري).</div>
@@ -253,7 +253,7 @@ function orderForm(kind) {
    <div class="hint">الدفع كاش للسائق، والسعر يتفق عليه معه. رقمك (${esc(S.user.phone || '')}) هيظهر للسائق بعد ما يقبل الطلب.</div>
   </div>
   <button class="btn or" id="go">${isRide ? 'طلب الرحلة' : 'تأكيد الطلب'}</button>`, {back: homeView, tabs: false});
-  let mode = 'from', mk = {};
+  let mode = 'from', mk = {}; window.setTimeout(() => placeChips(draft, isRide), 50);
   const m = mountMap('map', ll => {
     draft[mode + 'LL'] = [+ll.lng.toFixed(5), +ll.lat.toFixed(5)];
     if (mk[mode]) mk[mode].remove();
@@ -270,6 +270,47 @@ function orderForm(kind) {
     if (!isRide && !draft.desc) return toast('اكتب وصف الطلب');
     go(api('/orders', draft), r => orderView(r.order.id));
   };
+}
+
+
+// ---- أماكني ----
+function placesView() {
+  shell('أماكني المحفوظة', '<div class="card empty">...</div>', {back: () => route(), tabs: false});
+  go(api('/places'), r => { const el = document.querySelector('.body'); if (!el) return;
+    el.innerHTML = '<div class="card"><b>أماكنك (' + ar(r.places.length) + ' من ١٠)</b><div class="hint">بتظهر لك وانت بتعمل طلب، تضغط عليها والعنوان يتكتب لوحده. تضيف مكان جديد من شاشة الطلب بزر "حفظ".</div></div>' +
+      (r.places.length ? r.places.map(p => '<div class="card"><b>' + esc(p.name) + '</b><div class="hint">' + placeTxt(p.text, p.ll) + '</div><button class="btn red" data-del="' + p.id + '">مسح</button></div>').join('') : '<div class="card empty">لسه مفيش أماكن محفوظة</div>');
+    el.querySelectorAll('[data-del]').forEach(b => b.onclick = () => { if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'اضغط تاني لتأكيد المسح'; return; } go(api('/places/' + b.dataset.del + '/delete', {}), () => placesView()); }); });
+}
+// ---- بلّغ عن مشكلة ----
+function problemView() {
+  let kind = 'bug';
+  shell('بلّغ عن مشكلة', `<div class="card"><b>إيه المشكلة؟</b><div class="seg" id="pk" style="margin-top:10px"><button data-k="bug" class="on">عطل في التطبيق</button><button data-k="user">مشكلة مع شخص</button><button data-k="safety">أمان</button><button data-k="other">أخرى</button></div>
+   <label>اشرح المشكلة</label><textarea id="ptx" maxlength="1000" placeholder="اكتب اللي حصل بالتفصيل. لو في رقم طلب اكتبه."></textarea>
+   <div class="hint">البلاغ ده بيوصل لإدارة مشاوير وبتراجعه. ما تكتبش كلمات سر أو أرقام كروت.</div><button class="btn or" id="psend">إرسال البلاغ</button></div>`, {back: () => route(), tabs: false});
+  document.querySelectorAll('#pk button').forEach(b => b.onclick = () => { kind = b.dataset.k; document.querySelectorAll('#pk button').forEach(x => x.classList.toggle('on', x === b)); });
+  document.getElementById('psend').onclick = () => { const t = document.getElementById('ptx').value.trim(); if (t.length < 5) return toast('اكتب المشكلة الأول'); const m = t.match(/\bM[0-9A-F]{8}\b/i); go(api('/problems', {kind, text: t, orderId: m ? m[0].toUpperCase() : undefined}), () => { toast('وصل بلاغك، شكراً'); route(); }); };
+}
+const KINDS_P = {bug: 'عطل', user: 'مشكلة مع شخص', safety: 'أمان', other: 'أخرى'};
+function adminReportsView() {
+  shell('البلاغات والمشاكل', '<div class="card empty">...</div>', {back: () => route(), tabs: false});
+  go(api('/admin/problems'), p => go(api('/admin/reports'), r => { const el = document.querySelector('.body'); if (!el) return;
+    const fd = x => { try { return new Date(x).toLocaleString('ar-EG', {day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit'}); } catch (e) { return ''; } };
+    el.innerHTML = '<div class="card"><b>مشاكل مبلّغ عنها (' + ar(p.problems.length) + ')</b></div>' +
+      (p.problems.length ? p.problems.map(x => '<div class="card"><b>' + esc(KINDS_P[x.kind] || x.kind) + (x.status === 'done' ? ' · تم' : ' · جديد') + '</b><div class="hint">' + esc(x.name) + ' · ' + esc(x.email) + (x.phone ? ' · <span dir="ltr">' + esc(x.phone) + '</span>' : '') + (x.order_id ? '<br>الطلب: ' + esc(x.order_id) : '') + ' · ' + fd(x.created_at) + '</div><p>' + esc(x.body) + '</p>' + (x.status === 'done' ? '' : '<button class="btn ghost" data-pr="' + x.id + '">تم التعامل معاها</button>') + '</div>').join('') : '<div class="card empty">مفيش</div>') +
+      '<div class="card"><b>بلاغات الشات (' + ar(r.reports.length) + ')</b></div>' +
+      (r.reports.length ? r.reports.map(x => '<div class="card"><b>' + esc(x.reporter) + ' بلّغ عن ' + esc(x.reported) + '</b><div class="hint">الطلب ' + esc(x.order_id || '-') + ' · ' + fd(x.created_at) + '<br>' + esc(x.reason || '') + '</div>' + (x.chat.length ? '<div class="hint">آخر رسائل الشات:' + x.chat.map(m => '<br>' + (m.sender_id === x.reporter_id ? esc(x.reporter) : esc(x.reported)) + ': ' + esc(m.body)).join('') + '</div>' : '') + '</div>').join('') : '<div class="card empty">مفيش</div>');
+    el.querySelectorAll('[data-pr]').forEach(b => b.onclick = () => go(api('/admin/problems/' + b.dataset.pr + '/resolve', {}), () => adminReportsView())); }));
+}
+// ---- أماكن محفوظة في شاشة الطلب ----
+function placeChips(draft, isRide) {
+  const host = document.getElementById('pl-from'); if (!host) return;
+  go(api('/places', undefined, true), r => {
+    const list = r.places || [];
+    const row = (field, llk) => `<div class="hint" style="margin:4px 0">${list.length ? 'أماكنك: ' + list.map(p => `<button class="chip" data-f="${field}" data-i="${p.id}">${esc(p.name)}</button>`).join(' ') : ''} <button class="chip" data-sv="${field}">+ حفظ المكان ده</button></div><div id="sv-${field}"></div>`;
+    document.getElementById('pl-from').innerHTML = row('from'); document.getElementById('pl-to').innerHTML = row('to');
+    document.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { const p = list.find(x => String(x.id) === b.dataset.i); if (!p) return; const f = b.dataset.f; document.getElementById(f).value = p.text || p.name; draft[f + 'LL'] = p.ll || null; toast('تم اختيار ' + p.name); });
+    document.querySelectorAll('[data-sv]').forEach(b => b.onclick = () => { const f = b.dataset.sv, txt = document.getElementById(f).value.trim(), ll = draft[f + 'LL']; if (!txt && !ll) return toast('اكتب العنوان أو حدد نقطة على الخريطة الأول'); const h = document.getElementById('sv-' + f); h.innerHTML = '<input id="svn-' + f + '" maxlength="30" placeholder="اسم المكان (مثلاً: البيت، الشغل)"><button class="btn ghost" id="svg-' + f + '">حفظ</button>'; document.getElementById('svg-' + f).onclick = () => go(api('/places', {name: document.getElementById('svn-' + f).value, text: txt || undefined, ll}), () => { toast('اتحفظ'); placeChips(draft, isRide); }); });
+  });
 }
 
 function stepper(st) {
@@ -423,16 +464,16 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = SHELL.name || CFG.VERSION || '1.13.2';
+const VER = SHELL.name || CFG.VERSION || '1.14';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
 function closeMenu() { const m = document.getElementById('drawer'); if (m) m.remove(); if (window.__backFn === closeMenu) window.__backFn = null; }
 function openMenu() {
   if (document.getElementById('drawer')) return closeMenu();
-  const items = [['user', 'حسابي', () => { tab = 'me'; route(); }], ['help', 'طريقة الاستخدام', () => page('طريقة الاستخدام', PAGES.how)], ['gear', 'الإعدادات', settingsView],
+  const items = [['user', 'حسابي', () => { tab = 'me'; route(); }], ['help', 'طريقة الاستخدام', () => page('طريقة الاستخدام', PAGES.how)], ...(S.user && S.user.role !== 'driver' ? [['info', 'أماكني المحفوظة', placesView]] : []), ['gear', 'الإعدادات', settingsView],
     ['lock', 'سياسة الخصوصية', () => page('سياسة الخصوصية', PAGES.privacy)], ['doc', 'شروط الاستخدام', () => page('شروط الاستخدام', PAGES.terms)], ['info', 'عن مشاوير', () => page('عن مشاوير', PAGES.about)],
-    ...(S.user && S.user.admin ? [['user', 'لوحة المالك (السائقين)', adminView]] : []), ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout], ['lock', 'حذف حسابي', deleteView]];
+    ...(S.user && S.user.admin ? [['user', 'لوحة المالك (السائقين)', adminView], ['doc', 'البلاغات والمشاكل', adminReportsView]] : []), ['mail', 'بلّغ عن مشكلة', problemView], ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout], ['lock', 'حذف حسابي', deleteView]];
   const d = document.createElement('div'); d.id = 'drawer';
   d.innerHTML = `<div class="dbg"></div><div class="dpn"><div class="dhd">${LOGO(56)}<b>مشاوير</b><small>${esc(S.user ? S.user.name : '')}</small></div>${items.map((x, i) => `<button data-i="${i}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MI[x[0]]}</svg>${x[1]}</button>`).join('')}<div class="lock">الإصدار ${VER}</div></div>`;
   $app.appendChild(d); window.__backFn = closeMenu;
@@ -464,7 +505,7 @@ function adminView() {
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const id = b.dataset.st, v = Number(document.getElementById('sa-' + id).value); if (!(v > 0)) return toast('اكتب المبلغ المستلم'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'اضغط تاني لتأكيد تسجيل ' + v + ' جنيه'; return; } go(api('/admin/drivers/' + id + '/settle', {amount: v}), () => { toast('تم تسجيل السداد'); adminView(); }); }); });
 }
 function page(title, html) { shell(title, `<div class="card doc">${html}</div>`, {back: () => route(), tabs: false}); }
-const TERMS_V = '2026-11-28';
+const TERMS_V = '2026-11-28b';
 const PAGES = {
 how: `<h3>إزاي تستخدم مشاوير</h3>
 <p><b>لو عميل:</b></p><ol><li>اختار الخدمة من الرئيسية: مشاوير الركاب، توصيل أغراض، أو توصيل طلبات.</li><li>حدد نقطة البداية والوصول (على الخريطة أو بالكتابة) واكتب تفاصيل لو محتاج.</li><li>اضغط تأكيد الطلب. أول سائق يقبل الطلب هو اللي هيقوم بيه.</li><li>بعد القبول هتشوف اسم السائق ورقمه، وتتابع مكانه على الخريطة.</li><li>الدفع كاش للسائق، والسعر بتتفق عليه معاه.</li><li>تقدر تلغي الطلب طالما لسه جديد ومحدش قبله.</li></ol>
@@ -472,8 +513,8 @@ how: `<h3>إزاي تستخدم مشاوير</h3>
 <p>التطبيق للاستخدام داخل طهطا فقط.</p>`,
 privacy: `<h3>سياسة الخصوصية</h3><p class="hint">النسخة ${TERMS_V}</p>
 <p>مشاوير تطبيق في طهطا، صاحبه شريف أشرف. دي بياناتك وإحنا بنستخدمها بس لتشغيل التطبيق.</p>
-<p><b>اللي بنخزنه:</b></p><ul><li>الاسم ورقم الموبايل والبريد الإلكتروني.</li><li>كلمة السر بتتخزن مشفرة ومش بنقدر نشوفها.</li><li>طلباتك: العناوين أو النقط على الخريطة، الوصف، السعر المتفق عليه، الحالة، والتقييمات.</li><li>رسائل الشات بين العميل والسائق، والحظر والبلاغات.</li><li>لو سائق: نوع المركبة، رقم التواصل اللي بتحدده، ومكانك الحالي طول ما إنت متصل (آخر مكان بس، بدون سجل تتبع).</li><li>لو سائق: عمولة التطبيق المستحقة والمسددة.</li><li>موافقتك على الشروط ونسختها ووقتها.</li></ul>
-<p><b>مين بيشوف بياناتك:</b></p><ul><li>السائق اللي يقبل طلبك بيشوف اسمك ورقمك وتفاصيل الطلب.</li><li>العميل اللي طلبه اتقبل بيشوف اسم السائق ورقم التواصل بتاعه ومكانه الحالي وتقييمه.</li><li>الطرفين بيشوفوا رسائل الشات بينهم.</li><li>صاحب التطبيق (شريف أشرف) بيقدر يشوف قائمة السائقين: الاسم ورقم التواصل والبريد ونوع المركبة وعدد الطلبات المكتملة والأرباح والعمولة.</li><li>مش بنبيع بياناتك ولا بنعرض إعلانات.</li></ul>
+<p><b>اللي بنخزنه:</b></p><ul><li>الاسم ورقم الموبايل والبريد الإلكتروني.</li><li>كلمة السر بتتخزن مشفرة ومش بنقدر نشوفها.</li><li>طلباتك: العناوين أو النقط على الخريطة، الوصف، السعر المتفق عليه، الحالة، والتقييمات.</li><li>الأماكن اللي بتحفظها في حسابك، والمشاكل اللي بتبلّغ عنها.</li><li>رسائل الشات بين العميل والسائق، والحظر والبلاغات.</li><li>لو سائق: نوع المركبة، رقم التواصل اللي بتحدده، ومكانك الحالي طول ما إنت متصل (آخر مكان بس، بدون سجل تتبع).</li><li>لو سائق: عمولة التطبيق المستحقة والمسددة.</li><li>موافقتك على الشروط ونسختها ووقتها.</li></ul>
+<p><b>مين بيشوف بياناتك:</b></p><ul><li>السائق اللي يقبل طلبك بيشوف اسمك ورقمك وتفاصيل الطلب.</li><li>العميل اللي طلبه اتقبل بيشوف اسم السائق ورقم التواصل بتاعه ومكانه الحالي وتقييمه.</li><li>الطرفين بيشوفوا رسائل الشات بينهم.</li><li>صاحب التطبيق (شريف أشرف) بيقدر يشوف قائمة السائقين: الاسم ورقم التواصل والبريد ونوع المركبة وعدد الطلبات المكتملة والأرباح والعمولة.</li><li>صاحب التطبيق بيقدر يشوف قائمة كل الحسابات (عملاء وسائقين): الاسم والبريد ورقم الموبايل.</li><li>النظام بيراجع رسائل الشات والبلاغات والطلبات عشان الأمان ومنع الإساءة والاحتيال.</li><li>مش بنبيع بياناتك ولا بنعرض إعلانات.</li></ul>
 <p><b>خدمات خارجية:</b> الخريطة وأسماء الأماكن بتيجي من خدمات خرائط خارجية، وهي بتستقبل طلبات تحميل الخريطة والمواقع من جهازك. كود التحقق بيتبعت على بريدك عن طريق خدمة بريد. الخادم والتخزين على خدمات استضافة سحابية مجانية.</p>
 <p><b>حذف بياناتك:</b> تقدر تحذف حسابك من القائمة (حذف حسابي). بنمسح اسمك ورقمك وبريدك وكلمة سرك ومحادثاتك وعناوين طلباتك، ويفضل سجل الطلبات والعمولة بدون بيانات شخصية. مينفعش الحذف وعندك طلب شغال أو عمولة مستحقة.</p>
 <p><b>تواصل:</b> mashaweer.project@gmail.com</p>`,
@@ -484,7 +525,7 @@ terms: `<h3>شروط الاستخدام</h3><p class="hint">النسخة ${TERMS
 <p><b>٤. السعر والدفع:</b> العميل والسائق بيتفقوا على السعر جوه التطبيق. الدفع كاش للسائق وقت التسليم. التطبيق مش بيستلم ولا بيحوّل ولا بيحتفظ بأي فلوس، ومفيش دفع إلكتروني.</p>
 <p><b>٥. عمولة السائقين:</b> التطبيق بياخد ٥٪ من السعر المتفق عليه على كل طلب اتسلّم. السائق بيسدد العمولة لصاحب التطبيق خارج التطبيق (فودافون كاش أو إنستاباي) كل أسبوع تقريباً، وصاحب التطبيق بيسجّل السداد. لو المستحق على السائق وصل ١٠٠ جنيه بيتوقف قبول الطلبات الجديدة لحد ما يسدد. السعر المسجل هو اللي اتفق عليه الطرفين في التطبيق، والسائق ملتزم يسجل السعر الحقيقي.</p>
 <p><b>٦. تأكيد الاستلام والتقييم:</b> الاستلام بيتأكد من العميل والسائق الاتنين، وبعد التسليم كل طرف يقدر يقيّم التاني. التقييم لازم يكون صادق.</p>
-<p><b>٧. الشات:</b> الشات نصي بس ومتاح أثناء الطلب. ممنوع الإساءة أو التهديد أو التحرش أو الاحتيال أو أي محتوى مخالف للقانون. تقدر تحظر الطرف التاني أو تبلّغ عنه، والبلاغات بتتسجل وصاحب التطبيق ممكن يوقف أي حساب يخالف الشروط.</p>
+<p><b>٧. الشات:</b> الشات نصي بس ومتاح أثناء الطلب. ممنوع الإساءة أو التهديد أو التحرش أو الاحتيال أو أي محتوى مخالف للقانون. تقدر تحظر الطرف التاني أو تبلّغ عنه، والبلاغات بتتسجل وصاحب التطبيق ممكن يوقف أي حساب يخالف الشروط. النظام بيراجع رسائل الشات والبلاغات والطلبات عشان الأمان ومنع الإساءة والاحتيال.</p>
 <p><b>٨. الموقع ورقم التواصل:</b> السائق وهو متصل بيتشارك مكانه مع العميل اللي طلبه اتقبل. السائق بيحدد رقم تواصل بيظهر للعميل بعد قبول الطلب، ورقم العميل بيظهر للسائق اللي قبل طلبه.</p>
 <p><b>٩. المسؤولية:</b> التطبيق تجريبي ومقدّم "زي ما هو" بدون ضمان إنه يشتغل بدون أخطاء أو انقطاع. التنفيذ الفعلي للمشوار أو التوصيل مسؤولية السائق والعميل. بالقدر اللي القانون بيسمح بيه، صاحب التطبيق مش مسؤول عن تأخير أو تلف أو ضياع أغراض أو إصابات أو خلافات بين العميل والسائق أو سلوك أي طرف، ولا عن أي خسارة ناتجة عن استخدام التطبيق. اتفق مع الطرف التاني على التفاصيل قبل التنفيذ.</p>
 <p><b>١٠. التزامات السائق:</b> السائق مسؤول عن مركبته ورخصته وعن الالتزام بأي تراخيص أو قواعد مرور أو قوانين تنطبق على نشاطه، وخصوصاً نقل الركاب.</p>

@@ -113,3 +113,4 @@ body.dk{background:#0a1020}
 .dash>div{box-shadow:0 4px 12px rgba(0,0,0,.18)}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 .dash .cnt{display:inline;font-size:inherit;margin:0}.dash .dc1 b{display:block}
+.chip{border:1px solid var(--navy,#14284B);background:transparent;color:inherit;border-radius:14px;padding:3px 10px;margin:2px;font:inherit;font-size:12px}
