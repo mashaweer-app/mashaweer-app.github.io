@@ -176,7 +176,8 @@ function termsGate() {
   document.getElementById('tout').onclick = logout;
   document.getElementById('tgo').onclick = () => { if (!document.getElementById('tg').checked) return toast('لازم تعلّم على الموافقة'); go(api('/me/terms', {version: TERMS_V}), r => { S.user = r.user; save(); route(); }); };
 }
-function route() { if (S.token && S.user && S.user.termsOk === false) return termsGate(); if (S.token && S.user && S.user.role === 'driver' && tab !== 'me') return driverView(); tab === 'orders' ? ordersView() : tab === 'me' ? meView() : homeView(); }
+let custSynced = false;
+function route() { if (S.token && S.user && S.user.role !== 'driver' && !custSynced) { custSynced = true; watchBg(true); } if (S.token && S.user && S.user.termsOk === false) return termsGate(); if (S.token && S.user && S.user.role === 'driver' && tab !== 'me') return driverView(); tab === 'orders' ? ordersView() : tab === 'me' ? meView() : homeView(); }
 
 function homeView() { if (S.user && S.user.role === 'driver') return driverView();
   shell('مشاوير', `
@@ -326,7 +327,7 @@ function meView() {
 }
 function hiStars(b) { const n = +b.dataset.s; b.parentNode.querySelectorAll('.sb').forEach(x => x.classList.toggle('on', +x.dataset.s <= n)); }
 function watchBg(on) { try { if (window.AndroidBridge && AndroidBridge.watch) AndroidBridge.watch(on ? S.token : ''); } catch (e) {} }
-function logout() { watchBg(false); S = {token: '', user: null}; save(); authView(); }
+function logout() { watchBg(false); custSynced = false; S = {token: '', user: null}; save(); authView(); }
 
 let online = false, bgSynced = false, onlineInit = false;
 function driverView() { window.__backFn = null; if (!onlineInit) { onlineInit = true; try { online = localStorage.getItem('mashaweer.online') !== '0'; } catch (e) { online = true; } if (online) startGps(); } if (!bgSynced) { bgSynced = true; watchBg(online); }
@@ -395,7 +396,7 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = SHELL.name || CFG.VERSION || '1.13.1';
+const VER = SHELL.name || CFG.VERSION || '1.13.2';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
