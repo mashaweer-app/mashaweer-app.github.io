@@ -178,7 +178,7 @@ function termsGate() {
 }
 function route() { if (S.token && S.user && S.user.termsOk === false) return termsGate(); if (S.token && S.user && S.user.role === 'driver' && tab !== 'me') return driverView(); tab === 'orders' ? ordersView() : tab === 'me' ? meView() : homeView(); }
 
-function homeView() {
+function homeView() { if (S.user && S.user.role === 'driver') return driverView();
   shell('مشاوير', `
   <div class="hero"><h3>أهلاً ${esc((S.user.name || '').split(' ')[0])} في مشاوير</h3><div class="loc"><svg width="14" height="14" viewBox="0 0 24 24" fill="#F5A623"><path d="M12 2a7 7 0 0 0-7 7c0 5 7 13 7 13s7-8 7-13a7 7 0 0 0-7-7z"/></svg> طهطا</div><div style="position:absolute;left:10px;top:8px;opacity:.95">${LOGO(70)}</div></div>
   <div class="tiles">
@@ -308,7 +308,7 @@ function chatView(id, back) {
   document.getElementById('cr').onclick = e => two(e, 'اضغط تاني لتأكيد الإبلاغ', () => go(api('/orders/' + id + '/report', {reason: 'بلاغ من الشات'}), () => toast('تم تسجيل البلاغ')));
   window.__refresh = poll; poll(); timer = setInterval(poll, 4000);
 }
-function ordersView() {
+function ordersView() { if (S.user && S.user.role === 'driver') return driverView();
   shell('طلباتي', '<div class="card empty">...</div>'); window.__ptr = ordersView;
   go(api('/orders'), r => { const el = document.querySelector('.body'); if (!el) return; el.innerHTML = r.orders.length ? r.orders.map(orderCard).join('') : '<div class="card empty">لا توجد طلبات بعد.<br>اطلب أول توصيلة من الرئيسية.</div>'; bindCards(); });
 }
@@ -316,10 +316,10 @@ function ordersView() {
 function meView() {
   const u = S.user;
   shell('حسابي', `<div class="card"><b>${esc(u.name)}</b><div class="hint" dir="ltr" style="text-align:right">${esc(u.email)}<br>${esc(u.phone || '')}</div><div class="hint">نوع الحساب: ${u.role === 'driver' ? 'سائق' + (u.vehicle ? ' (' + (u.vehicle === 'moto' ? 'موتوسيكل' : u.vehicle === 'other' ? esc(u.vehicleText || 'أخرى') : 'سيارة') + ')' : '') : 'عميل'}</div></div>
-   ${u.role === 'driver' ? `<div class="card"><b>رقم التواصل مع العملاء</b><div class="hint">بيظهر للعميل بعد ما تقبل طلبه، وللمالك. لو سبته فاضي بنستخدم رقم موبايلك.</div><input id="cph" inputmode="numeric" dir="ltr" maxlength="11" value="${esc(u.contactPhone || '')}" placeholder="${esc(u.phone || '01xxxxxxxxx')}"><button class="btn ghost" id="cphs">حفظ رقم التواصل</button></div><button class="btn ghost" id="drv">فتح شاشة السائق</button>` : ''}
+   ${u.role === 'driver' ? `<div class="card"><b>رقم التواصل مع العملاء</b><div class="hint">بيظهر للعميل بعد ما تقبل طلبه، وللمالك. لو سبته فاضي بنستخدم رقم موبايلك.</div><input id="cph" inputmode="numeric" dir="ltr" maxlength="11" value="${esc(u.contactPhone || '')}" placeholder="${esc(u.phone || '01xxxxxxxxx')}"><button class="btn ghost" id="cphs">حفظ رقم التواصل</button></div>` : ''}
    <button class="btn ghost" id="menu2">القائمة</button>
    <button class="btn ghost" id="out">تسجيل الخروج</button><div class="lock">مشاوير · طهطا</div><div class="hint" dir="ltr" style="text-align:center;font-size:11px;opacity:.7;margin-top:6px">${esc(VER)} · web ${esc(CFG.WEB || '-')} · ${esc(u.role)} · ${esc(u.email)}</div>`, u.role === 'driver' ? {tabs: false, back: () => { tab = 'home'; driverView(); }} : undefined);
-  const d = document.getElementById('drv'); if (d) d.onclick = () => driverView();
+  
   const cs = document.getElementById('cphs'); if (cs) cs.onclick = () => { const x = document.getElementById('cph').value.trim(); if (!/^01[0125]\d{8}$/.test(x)) return toast('اكتب رقم موبايل مصري صحيح'); go(api('/me', {contactPhone: x}), r => { S.user = r.user; save(); toast('تم حفظ رقم التواصل'); }); };
   document.getElementById('menu2').onclick = openMenu;
   document.getElementById('out').onclick = logout;
