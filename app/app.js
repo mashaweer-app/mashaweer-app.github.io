@@ -65,6 +65,8 @@ function mountMap(el, onTap) {
   map = new maplibregl.Map({container: el, style: 'https://tiles.openfreemap.org/styles/liberty', center: CENTER, zoom: 13.5,
     maxBounds: [[31.3, 26.6], [31.7, 26.95]], attributionControl: {compact: true}});
   map.on('click', e => onTap(e.lngLat));
+  const m = map; let ok = false; const warn = () => { const c = document.getElementById(el); if (c && !c.querySelector('.mwarn')) { const d = document.createElement('div'); d.className = 'mwarn'; d.textContent = 'الخريطة بطيئة أو مش بتتحمل على الشبكة دي. استخدم رابط "افتح في الخرائط".'; c.appendChild(d); } };
+  m.once('load', () => { ok = true; }); m.on('error', () => { if (!ok) warn(); }); setTimeout(() => { if (!ok) warn(); }, 9000);
   return map;
 }
 
@@ -237,26 +239,58 @@ function stepper(st) {
   const order = ['new', 'accepted', 'picked', 'done'], i = order.indexOf(st);
   return `<div class="steps">${order.map((k, j) => `<div class="${j <= i ? 'd' : ''}"><i></i>${ST[k][0]}</div>`).join('')}</div>`;
 }
+const mapsLink = ll => 'https://www.google.com/maps?q=' + ll[1] + ',' + ll[0];
+const placeTxt = (t, ll) => t ? esc(t) : 'نقطة على الخريطة' + (ll ? ` · <a href="${mapsLink(ll)}">افتح في الخرائط</a>` : '');
+const avgTxt = v => v ? ' · ★' + String(v).replace('.', '٫') : '';
+function pickBox(o, side) {
+  if (o.status !== 'accepted' || !o.driver) return '';
+  const mine = side === 'customer' ? o.pickCust : o.pickDrv, ot = side === 'customer' ? o.pickDrv : o.pickCust, otherN = side === 'customer' ? 'السائق' : 'العميل';
+  return `<div class="card pbox"><b>تأكيد الاستلام</b><div class="hint">الاستلام يتم لما العميل والسائق يأكدوا الاتنين.</div><div class="hint">أنت: ${mine ? '✓ أكدت' : 'لسه'} · ${otherN}: ${ot ? '✓ أكد' : 'لسه'}</div>${mine ? '' : `<button class="btn or" data-pk="${o.id}">تم استلام الغرض</button>`}</div>`;
+}
+function bindPick(root, after) { root.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.pk + '/pickup', {}), r => { toast(r.status === 'picked' ? 'تم تأكيد الاستلام من الطرفين' : 'تم تأكيدك، في انتظار الطرف التاني'); after(); })); }
 function orderView(id) {
   shell('تفاصيل الطلب', '<div class="card empty">...</div>', {back: () => { tab = 'orders'; ordersView(); }});
   const draw = r => {
     const o = r.order, [lbl, cls] = ST[o.status], el = document.querySelector('.body'); if (!el) return;
+    const keep = map && document.getElementById('map');
     el.innerHTML = `<div class="card">
      <div class="row"><b>${KIND[o.kind]}</b><span class="pill ${cls}">${lbl}</span></div>
      ${o.status !== 'cancelled' ? stepper(o.status) : ''}
-     <p>من: ${esc(o.from) || 'نقطة على الخريطة'}<br>إلى: ${esc(o.to) || 'نقطة على الخريطة'}</p>
+     <p>من: ${placeTxt(o.from, o.fromLL)}<br>إلى: ${placeTxt(o.to, o.toLL)}</p>
      ${o.desc ? `<p>${esc(o.desc)}</p>` : ''}
      <div class="hint">رقم الطلب ${esc(o.id)} · ${fmt(o.at)}</div>
-     ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
-     ${o.driverLoc ? '<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة</div>' : ''}
-    </div>${priceBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: <b>${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}</b></div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
-    bindPrice(el, () => window.__refresh && window.__refresh());
+     ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${avgTxt(o.driverAvg)}${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}${o.driverPhone ? `<br>رقم التواصل: <a href="tel:${esc(o.driverPhone)}" dir="ltr">${esc(o.driverPhone)}</a>` : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
+     ${o.driverLoc ? `<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة · <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
+    </div>${priceBox(o, 'customer')}${pickBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: <b>${'★'.repeat(o.rating)}${'☆'.repeat(5 - o.rating)}</b></div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
+    if (o.driver && ['accepted', 'picked'].includes(o.status)) { const cb = document.createElement('button'); cb.className = 'btn ghost'; cb.id = 'chat'; cb.textContent = '💬 شات مع السائق'; cb.onclick = () => chatView(id, () => orderView(id)); const pb = el.querySelector('.card'); pb.insertAdjacentElement('afterend', cb); }
+    bindPrice(el, () => window.__refresh && window.__refresh()); bindPick(el, () => window.__refresh && window.__refresh());
+    if (keep) { const nw = document.getElementById('map'); if (nw) { nw.replaceWith(keep); try { map.resize(); } catch (e) {} } else { map.remove(); map = null; } }
     document.querySelectorAll('#st [data-s]').forEach(b => b.onclick = () => go(api('/orders/' + id + '/rate', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); window.__refresh && window.__refresh(); }));
     if (o.driverLoc) { if (!map) mountMap('map', () => {}); if (map) { if (window._dm) window._dm.remove(); window._dm = new maplibregl.Marker({color: '#F5A623'}).setLngLat(o.driverLoc.ll).addTo(map); map.setCenter(o.driverLoc.ll); } }
     const cx = document.getElementById('cx'); if (cx) cx.onclick = () => go(api('/orders/' + id + '/cancel', {}), () => orderView(id));
   };
   const poll = quietPoll(() => api('/orders/' + id, null, true), draw);
   window.__refresh = poll; poll(); timer = setInterval(poll, 10000);
+}
+function chatView(id, back) {
+  shell('الشات', `<div id="cm" class="cm"><div class="hint" style="text-align:center">...</div></div><div id="cmore"></div>
+   <div class="cin" id="cin"><input id="ct" maxlength="500" placeholder="اكتب رسالة..." autocomplete="off"><button class="btn" id="cs">إرسال</button></div>
+   <div class="hint" style="text-align:center">الشات نصي فقط ومتاح أثناء الطلب · <a href="#" id="cb">حظر</a> · <a href="#" id="cr">إبلاغ</a></div>`, {back, tabs: false});
+  let last = 0, sending = false; const box = () => document.getElementById('cm');
+  const add = ms => { const el = box(); if (!el) return; if (!last) el.innerHTML = ''; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80 || !last;
+    ms.forEach(m => { last = Math.max(last, m.id); const d = document.createElement('div'); d.className = 'msg ' + (m.mine ? 'me' : 'ot'); d.innerHTML = esc(m.text) + '<small>' + new Date(m.at).toLocaleTimeString('ar-EG', {hour: '2-digit', minute: '2-digit'}) + '</small>'; el.appendChild(d); });
+    if (!last) el.innerHTML = '<div class="hint" style="text-align:center">مفيش رسائل لسه. ابدأ المحادثة.</div>'; if (near) el.scrollTop = el.scrollHeight; };
+  const poll = quietPoll(() => api('/orders/' + id + '/messages?after=' + last, null, true), r => {
+    if (r.messages.length) add(r.messages); else if (!last && box()) box().innerHTML = '<div class="hint" style="text-align:center">مفيش رسائل لسه. ابدأ المحادثة.</div>';
+    const ci = document.getElementById('cin'), cm = document.getElementById('cmore'); if (!ci) return;
+    ci.style.display = r.canSend ? '' : 'none'; cm.innerHTML = r.canSend ? '' : `<div class="hint" style="text-align:center;color:#b3262c">${r.blocked ? 'الشات متوقف (تم الحظر)' : 'الشات اتقفل بعد انتهاء الطلب'}</div>`; });
+  const send = () => { const t = document.getElementById('ct'); const v = t.value.trim(); if (!v || sending) return; sending = true;
+    api('/orders/' + id + '/messages', {text: v}).then(() => { t.value = ''; poll(); }).catch(e => toast(e.message)).finally(() => { sending = false; }); };
+  document.getElementById('cs').onclick = send; document.getElementById('ct').onkeydown = e => { if (e.key === 'Enter') send(); };
+  const two = (e, msg, fn) => { e.preventDefault(); if (!e.target.dataset.c) { e.target.dataset.c = 1; e.target.textContent = msg; return; } fn(); };
+  document.getElementById('cb').onclick = e => two(e, 'اضغط تاني لتأكيد الحظر', () => go(api('/orders/' + id + '/block', {}), () => { toast('تم الحظر'); poll(); }));
+  document.getElementById('cr').onclick = e => two(e, 'اضغط تاني لتأكيد الإبلاغ', () => go(api('/orders/' + id + '/report', {reason: 'بلاغ من الشات'}), () => toast('تم تسجيل البلاغ')));
+  window.__refresh = poll; poll(); timer = setInterval(poll, 4000);
 }
 function ordersView() {
   shell('طلباتي', '<div class="card empty">...</div>'); window.__ptr = ordersView;
@@ -266,13 +300,12 @@ function ordersView() {
 function meView() {
   const u = S.user;
   shell('حسابي', `<div class="card"><b>${esc(u.name)}</b><div class="hint" dir="ltr" style="text-align:right">${esc(u.email)}<br>${esc(u.phone || '')}</div><div class="hint">نوع الحساب: ${u.role === 'driver' ? 'سائق' + (u.vehicle ? ' (' + (u.vehicle === 'moto' ? 'موتوسيكل' : u.vehicle === 'other' ? esc(u.vehicleText || 'أخرى') : 'سيارة') + ')' : '') : 'عميل'}</div></div>
-   ${u.role === 'driver' ? '<button class="btn ghost" id="drv">فتح شاشة السائق</button>' : ''}
+   ${u.role === 'driver' ? `<div class="card"><b>رقم التواصل مع العملاء</b><div class="hint">بيظهر للعميل بعد ما تقبل طلبه، وللمالك. لو سبته فاضي بنستخدم رقم موبايلك.</div><input id="cph" inputmode="numeric" dir="ltr" maxlength="11" value="${esc(u.contactPhone || '')}" placeholder="${esc(u.phone || '01xxxxxxxxx')}"><button class="btn ghost" id="cphs">حفظ رقم التواصل</button></div><button class="btn ghost" id="drv">فتح شاشة السائق</button>` : ''}
    <button class="btn ghost" id="menu2">القائمة</button>
-   <button class="btn ghost" id="out">تسجيل الخروج</button>
-   <div class="hint" style="text-align:center"><a href="#" id="chg">${u.role === 'driver' ? 'التحويل لحساب عميل' : 'التحويل لحساب سائق'}</a></div><div class="lock">مشاوير · طهطا</div>`);
+   <button class="btn ghost" id="out">تسجيل الخروج</button><div class="lock">مشاوير · طهطا</div>`);
   const d = document.getElementById('drv'); if (d) d.onclick = () => driverView();
+  const cs = document.getElementById('cphs'); if (cs) cs.onclick = () => { const x = document.getElementById('cph').value.trim(); if (!/^01[0125]\d{8}$/.test(x)) return toast('اكتب رقم موبايل مصري صحيح'); go(api('/me', {contactPhone: x}), r => { S.user = r.user; save(); toast('تم حفظ رقم التواصل'); }); };
   document.getElementById('menu2').onclick = openMenu;
-  document.getElementById('chg').onclick = e => { e.preventDefault(); if (!e.target.dataset.c) { e.target.dataset.c = 1; e.target.textContent = 'اضغط تاني للتأكيد'; return; } go(api('/me/driver', {driver: u.role !== 'driver', vehicle: 'car'}), r => { S.user = r.user; save(); meView(); toast('تم تغيير نوع الحساب'); }); };
   document.getElementById('out').onclick = logout;
 }
 function logout() { S = {token: '', user: null}; save(); authView(); }
@@ -287,13 +320,17 @@ function driverView() { window.__backFn = null;
      <div class="power ${online ? '' : 'off'}" id="pw"><div>${I.car}</div></div>
      <p style="text-align:center">${online ? (open.length || d.mine.length ? '' : 'في انتظار طلبات جديدة...') : 'اضغط للاتصال واستقبال الطلبات'}</p>
      <div class="stats"><div><b>${ar(d.earnings || 0)} ج</b><span>أرباحك (الأسعار المتفق عليها)</span></div><div><b>${ar(d.done)}</b><span>توصيلات مكتملة</span></div><div><b>${ar(d.mine.length)}</b><span>طلبات جارية</span></div><div><b>${d.rating ? d.rating + ' ★' : '-'}</b><span>تقييمك${d.ratings ? ' (' + d.ratings + ')' : ''}</span></div></div>
-     ${d.mine.map(o => `<div class="card dc"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a></div>
-       ${priceBox(o, 'driver')}<button class="btn or" data-n="${o.id}">${o.status === 'accepted' ? 'تم استلام الغرض' : 'تم التوصيل'}</button></div>`).join('')}
+     ${d.commission ? `<div class="card pbox" style="${d.commission.locked ? 'border:2px solid #b3262c' : d.commission.warn ? 'border:2px solid #F5A623' : ''}"><b>عمولة التطبيق (${ar(d.commission.rate)}٪ من السعر المتفق عليه)</b><div class="hint">المستحق عليك الآن: <b>${ar(d.commission.balance)} جنيه</b>${d.commission.paid ? ' · اتسدد قبل كده: ' + ar(d.commission.paid) + ' جنيه' : ''}</div><div class="hint">الدفع للعميل كاش ليك. العمولة بتتسدد لصاحب التطبيق أسبوعياً بفودافون كاش أو إنستاباي (تواصل معاه من "تواصل معنا"). لو المستحق وصل ${ar(d.commission.limit)} جنيه بيتوقف قبول الطلبات الجديدة لحد السداد.</div>${d.commission.locked ? '<div class="hint" style="color:#b3262c"><b>قبول الطلبات الجديدة متوقف لحد ما تسدد العمولة.</b></div>' : ''}</div>` : ''}
+     ${d.mine.map(o => `<div class="card dc" data-oid="${o.id}"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a>${avgTxt(o.custAvg)}</div>
+       ${priceBox(o, 'driver')}${pickBox(o, 'driver')}${o.status === 'picked' ? `<button class="btn or" data-n="${o.id}">تم التوصيل</button>` : ''}</div>`).join('')}
+     ${(d.toRate || []).map(o => `<div class="card" style="text-align:center"><b>قيّم العميل ${esc(o.customer)}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rc="${o.id}" data-s="${n}">★</button>`).join('')}</div></div>`).join('')}
      ${open.map(o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}
      <button class="btn ghost" id="back">العودة لوضع العميل</button>`;
     document.getElementById('pw').onclick = () => { online = !online; if (online) startGps(); else stopGps(); refresh(); };
     document.getElementById('back').onclick = () => { online = false; stopGps(); tab = 'home'; route(); };
-    bindPrice(el, refresh);
+    bindPrice(el, refresh); bindPick(el, refresh);
+    el.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.rc + '/rate-customer', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); refresh(); }));
+    el.querySelectorAll('.dc[data-oid]').forEach(dc => { const c = document.createElement('button'); c.className = 'btn ghost'; c.textContent = '💬 شات مع العميل'; c.onclick = () => chatView(dc.dataset.oid, () => driverView()); dc.appendChild(c); });
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.a + '/accept', {}), refresh));
     el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.n + '/next', {}), refresh));
   };
@@ -339,7 +376,7 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = SHELL.name || CFG.VERSION || '1.9';
+const VER = SHELL.name || CFG.VERSION || '1.10';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
@@ -348,7 +385,7 @@ function openMenu() {
   if (document.getElementById('drawer')) return closeMenu();
   const items = [['user', 'حسابي', () => { tab = 'me'; route(); }], ['help', 'طريقة الاستخدام', () => page('طريقة الاستخدام', PAGES.how)], ['gear', 'الإعدادات', settingsView],
     ['lock', 'سياسة الخصوصية', () => page('سياسة الخصوصية', PAGES.privacy)], ['doc', 'شروط الاستخدام', () => page('شروط الاستخدام', PAGES.terms)], ['info', 'عن مشاوير', () => page('عن مشاوير', PAGES.about)],
-    ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout]];
+    ...(S.user && S.user.admin ? [['user', 'لوحة المالك (السائقين)', adminView]] : []), ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout], ['lock', 'حذف حسابي', deleteView]];
   const d = document.createElement('div'); d.id = 'drawer';
   d.innerHTML = `<div class="dbg"></div><div class="dpn"><div class="dhd">${LOGO(56)}<b>مشاوير</b><small>${esc(S.user ? S.user.name : '')}</small></div>${items.map((x, i) => `<button data-i="${i}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MI[x[0]]}</svg>${x[1]}</button>`).join('')}<div class="lock">الإصدار ${VER}</div></div>`;
   $app.appendChild(d); window.__backFn = closeMenu;
@@ -356,6 +393,20 @@ function openMenu() {
   d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const f = items[b.dataset.i][2]; closeMenu(); f(); });
 }
 const MI = {user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', help: '<circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', doc: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5h.01"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/>', out: '<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>'};
+function deleteView() {
+  shell('حذف الحساب', `<div class="card"><b>حذف حسابي</b><div class="hint">هنمسح اسمك ورقمك وبريدك وكلمة السر ومحادثاتك وعناوين طلباتك. سجل الطلبات بيفضل بدون أي بيانات شخصية. الحذف نهائي ومينفعش نرجّعه.</div>
+   <div class="hint">لو عندك طلب شغال، أو إنت سائق وعليك عمولة مستحقة، لازم تخلّصهم الأول.</div>
+   <label>كلمة السر (سيبها فاضية لو دخلت بجوجل)</label><input id="dpw" type="password" autocomplete="current-password">
+   <button class="btn red" id="dgo">حذف حسابي نهائياً</button></div>`, {back: () => route(), tabs: false});
+  document.getElementById('dgo').onclick = e => { const b = e.target; if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'اضغط تاني للتأكيد: حذف نهائي'; return; } b.disabled = true; api('/me/delete', {confirm: true, password: document.getElementById('dpw').value}).then(() => { S = {token: '', user: null}; save(); toast('تم حذف حسابك'); authView(); }).catch(er => { b.disabled = false; b.dataset.c = ''; b.textContent = 'حذف حسابي نهائياً'; toast(er.message); }); };
+}
+function adminView() {
+  shell('لوحة المالك', '<div class="card empty">...</div>', {back: () => route(), tabs: false});
+  go(api('/admin/drivers'), r => { const el = document.querySelector('.body'); if (!el) return;
+    el.innerHTML = `<div class="card"><b>إجمالي السائقين: ${ar(r.drivers.length)}</b><div class="hint">توصيلات مكتملة: ${ar(r.totalDone)} · إجمالي الأرباح (الأسعار المتفق عليها): ${ar(r.totalEarned)} جنيه<br>إجمالي عمولتك المستحقة: <b>${ar(r.totalBalance)} جنيه</b></div></div>` +
+      (r.drivers.map(d => `<div class="card"><b>${esc(d.name)}</b>${avgTxt(d.rating)}<div class="hint">الموبايل: ${d.phone ? `<a href="tel:${esc(d.phone)}" dir="ltr">${esc(d.phone)}</a>` : 'غير مسجل'}<br>${esc(d.email)}${d.vehicle ? '<br>المركبة: ' + esc(d.vehicle) : ''}</div><div class="hint">طلبات مكتملة: <b>${ar(d.done)}</b> · جارية: ${ar(d.active)}<br>الأرباح: <b>${ar(d.earned)} جنيه</b> (من ${ar(d.priced)} طلب له سعر متفق عليه)</div><div class="hint">عمولتك ${ar(d.commission.rate)}٪: مستحق <b style="color:${d.commission.locked ? '#b3262c' : 'inherit'}">${ar(d.commission.balance)} جنيه</b> · اتسدد ${ar(d.commission.paid)}${d.commission.locked ? ' · <b>موقوف عن الطلبات</b>' : ''}</div><input class="pin" id="sa-${d.id}" inputmode="decimal" dir="ltr" placeholder="المبلغ المستلم بالجنيه"><button class="btn ghost" data-st="${d.id}">تسجيل سداد</button></div>`).join('') || '<div class="card empty">مفيش سائقين لسه.</div>') + '<div class="hint" style="text-align:center">الأرباح مجموع الأسعار اللي اتفق عليها العميل والسائق. الدفع كاش بينهم والتطبيق مش بيتعامل مع فلوس. "تسجيل سداد" بتسجل بس إنك استلمت العمولة خارج التطبيق.</div>';
+    el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const id = b.dataset.st, v = Number(document.getElementById('sa-' + id).value); if (!(v > 0)) return toast('اكتب المبلغ المستلم'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'اضغط تاني لتأكيد تسجيل ' + v + ' جنيه'; return; } go(api('/admin/drivers/' + id + '/settle', {amount: v}), () => { toast('تم تسجيل السداد'); adminView(); }); }); });
+}
 function page(title, html) { shell(title, `<div class="card doc">${html}</div>`, {back: () => route(), tabs: false}); }
 const PAGES = {
 how: `<h3>إزاي تستخدم مشاوير</h3>
@@ -363,8 +414,8 @@ how: `<h3>إزاي تستخدم مشاوير</h3>
 <p><b>لو سائق:</b></p><ol><li>افتح شاشة السائق واضغط زر الاتصال عشان تبقى متاح.</li><li>هتظهرلك الطلبات الجديدة، اضغط قبول على اللي يناسبك.</li><li>غيّر حالة الطلب: تم الاستلام ثم تم التوصيل.</li><li>مكانك بيتشارك مع العميل طول ما إنت متصل وعندك طلب.</li></ol>
 <p>التطبيق للاستخدام داخل طهطا فقط.</p>`,
 privacy: `<h3>سياسة الخصوصية</h3><p>مشاوير تطبيق تجريبي في طهطا. دي بياناتك وإحنا بنستخدمها بس لتشغيل التطبيق.</p>
-<p><b>اللي بنخزنه:</b></p><ul><li>الاسم ورقم الموبايل والبريد الإلكتروني.</li><li>كلمة السر بتتخزن مشفرة، ومش بنقدر نشوفها.</li><li>طلباتك: نقطة البداية والوصول وتفاصيل الطلب وحالته.</li><li>لو سائق: نوع المركبة، ومكانك الحالي طول ما إنت متصل.</li></ul>
-<p><b>مين بيشوف بياناتك:</b></p><ul><li>السائق اللي يقبل طلبك بيشوف اسمك ورقمك وتفاصيل الطلب.</li><li>العميل اللي طلبه اتقبل بيشوف اسم السائق ورقمه ومكانه.</li></ul>
+<p><b>عمولة السائقين:</b> التطبيق بياخد ٥٪ من السعر المتفق عليه على كل طلب اتسلّم. الدفع كاش بين العميل والسائق، والتطبيق مش بيستلم ولا بيحوّل فلوس. السائق بيسدد العمولة لصاحب التطبيق أسبوعياً بفودافون كاش أو إنستاباي، ولو المستحق وصل ١٠٠ جنيه بيتوقف قبول الطلبات الجديدة لحد السداد.</p><p><b>حذف الحساب:</b> تقدر تحذف حسابك من القائمة (حذف حسابي). بنمسح اسمك ورقمك وبريدك وكلمة سرك ومحادثاتك وعناوين طلباتك، ويفضل سجل الطلبات بدون بيانات شخصية. مينفعش تحذف وعندك طلب شغال، والسائق اللي عليه عمولة مستحقة لازم يسددها الأول.</p><p><b>اللي بنخزنه:</b></p><ul><li>الاسم ورقم الموبايل والبريد الإلكتروني.</li><li>كلمة السر بتتخزن مشفرة، ومش بنقدر نشوفها.</li><li>طلباتك: نقطة البداية والوصول وتفاصيل الطلب وحالته.</li><li>لو سائق: نوع المركبة، ومكانك الحالي طول ما إنت متصل.</li></ul>
+<p><b>مين بيشوف بياناتك:</b></p><ul><li>السائق اللي يقبل طلبك بيشوف اسمك ورقمك وتفاصيل الطلب.</li><li>العميل اللي طلبه اتقبل بيشوف اسم السائق ورقم التواصل بتاعه (اللي السائق بيحدده، أو رقم موبايله) ومكانه.</li><li>صاحب التطبيق بيقدر يشوف قائمة السائقين: الاسم ورقم التواصل وعدد الطلبات المكتملة والأرباح المتفق عليها.</li><li>الشات بين العميل والسائق نص بس، ومتاح أثناء الطلب. الطرفين يقدروا يحظروا أو يبلغوا، والبلاغات بتتسجل.</li></ul>
 <p><b>حاجات تانية:</b></p><ul><li>الخريطة بتحمل من خدمة خرائط خارجية، وهي بتستقبل طلبات تحميل الخريطة من جهازك.</li><li>كود التحقق بيتبعت على بريدك.</li><li>مش بنبيع بياناتك ولا بنعرض إعلانات.</li></ul>
 <p>لو عايز تمسح حسابك أو بياناتك، كلمنا من صفحة "تواصل معنا".</p>`,
 terms: `<h3>شروط الاستخدام</h3><p>باستخدامك مشاوير إنت موافق على الآتي:</p><ul><li>مشاوير تطبيق تجريبي في طهطا، وممكن يتغير أو يقف في أي وقت.</li><li>التطبيق بيوصل بين العميل والسائق بس. التنفيذ والاتفاق على السعر بين الطرفين، والدفع كاش للسائق.</li><li>اكتب بياناتك الصحيحة، ومتسخدمش حساب حد غيرك.</li><li>احترم الطرف التاني، وماتستخدمش التطبيق في أي حاجة غير مسموحة.</li><li>السائق مسؤول عن مركبته وعن التزامه بالقواعد.</li><li>التطبيق مش بيضمن توفر سائق في أي وقت.</li><li>ممكن نوقف أي حساب بيسيء استخدام التطبيق.</li></ul>`,
