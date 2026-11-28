@@ -317,10 +317,11 @@ function meView() {
   document.getElementById('menu2').onclick = openMenu;
   document.getElementById('out').onclick = logout;
 }
-function logout() { S = {token: '', user: null}; save(); authView(); }
+function watchBg(on) { try { if (window.AndroidBridge && AndroidBridge.watch) AndroidBridge.watch(on ? S.token : ''); } catch (e) {} }
+function logout() { watchBg(false); S = {token: '', user: null}; save(); authView(); }
 
-let online = false;
-function driverView() { window.__backFn = null;
+let online = false, bgSynced = false;
+function driverView() { window.__backFn = null; if (!bgSynced) { bgSynced = true; watchBg(online); }
   shell('وضع السائق', '<div id="dv"></div>', {dark: true, tabs: false});
   const draw = d => {
     const el = document.getElementById('dv'); if (!el) return;
@@ -328,15 +329,15 @@ function driverView() { window.__backFn = null;
     el.innerHTML = `<div class="sw"><span class="dot ${online ? '' : 'off'}"></span>${online ? 'متصل الآن' : 'غير متصل'}</div>
      <div class="power ${online ? '' : 'off'}" id="pw"><div>${I.car}</div></div>
      <p style="text-align:center">${online ? (open.length || d.mine.length ? '' : 'في انتظار طلبات جديدة...') : 'اضغط للاتصال واستقبال الطلبات'}</p>
-     <div class="stats"><div><b>${ar(d.earnings || 0)} ج</b><span>أرباحك (الأسعار المتفق عليها)</span></div><div><b>${ar(d.done)}</b><span>توصيلات مكتملة</span></div><div><b>${ar(d.mine.length)}</b><span>طلبات جارية</span></div><div><b>${d.rating ? d.rating + ' ★' : '-'}</b><span>تقييمك${d.ratings ? ' (' + d.ratings + ')' : ''}</span></div></div>
-     ${d.commission ? `<div class="card pbox" style="${d.commission.locked ? 'border:2px solid #b3262c' : d.commission.warn ? 'border:2px solid #F5A623' : ''}"><b>عمولة التطبيق (${ar(d.commission.rate)}٪ من السعر المتفق عليه)</b><div class="hint">المستحق عليك الآن: <b>${ar(d.commission.balance)} جنيه</b>${d.commission.paid ? ' · اتسدد قبل كده: ' + ar(d.commission.paid) + ' جنيه' : ''}</div><div class="hint">الدفع للعميل كاش ليك. العمولة بتتسدد لصاحب التطبيق أسبوعياً بفودافون كاش أو إنستاباي (تواصل معاه من "تواصل معنا"). لو المستحق وصل ${ar(d.commission.limit)} جنيه بيتوقف قبول الطلبات الجديدة لحد السداد.</div>${d.commission.locked ? '<div class="hint" style="color:#b3262c"><b>قبول الطلبات الجديدة متوقف لحد ما تسدد العمولة.</b></div>' : ''}</div>` : ''}
+     <div class="dash"><div class="dc1"><span>إجمالي الأرباح (الأسعار المتفق عليها)</span><b>${ar(d.earnings || 0)} <small>جنيه</small></b></div><div class="dc2"><span>✔ مكتملة</span><b>${ar(d.done)}</b></div><div class="dc3"><span>⏳ جارية</span><b>${ar(d.mine.length)}</b></div><div class="dc4"><span>✖ ملغية</span><b>${ar(d.cancelled || 0)}</b></div><div class="dc5"><span>★ تقييمك</span><b>${d.rating ? d.rating : '-'}</b>${d.ratings ? '<small>(' + ar(d.ratings) + ' تقييم)</small>' : ''}</div></div>
+     ${d.commission ? `<div class="card pbox" style="${d.commission.locked ? 'border:2px solid #b3262c' : d.commission.warn ? 'border:2px solid #F5A623' : ''}"><b>عمولة التطبيق (${ar(d.commission.rate)}٪ من السعر المتفق عليه)</b><div class="hint">المستحق عليك الآن: <b>${ar(d.commission.balance)} جنيه</b>${d.commission.paid ? ' · اتسدد قبل كده: ' + ar(d.commission.paid) + ' جنيه' : ''}</div><div class="hint">الدفع للعميل كاش ليك. ${d.commission.payTo ? 'العمولة بتتسدد لصاحب التطبيق أسبوعياً على: <b dir="ltr">' + esc(d.commission.payTo) + '</b>' : 'العمولة بتتسدد لصاحب التطبيق أسبوعياً بفودافون كاش أو إنستاباي (تواصل معاه من "تواصل معنا").'} لو المستحق وصل ${ar(d.commission.limit)} جنيه بيتوقف قبول الطلبات الجديدة لحد السداد.</div>${d.commission.locked ? '<div class="hint" style="color:#b3262c"><b>قبول الطلبات الجديدة متوقف لحد ما تسدد العمولة.</b></div>' : ''}</div>` : ''}
      ${d.mine.map(o => `<div class="card dc" data-oid="${o.id}"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a>${avgTxt(o.custAvg)}</div>
        ${priceBox(o, 'driver')}${pickBox(o, 'driver')}${o.status === 'picked' ? `<button class="btn or" data-n="${o.id}">تم التوصيل</button>` : ''}</div>`).join('')}
      ${(d.toRate || []).map(o => `<div class="card" style="text-align:center"><b>قيّم العميل ${esc(o.customer)}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rc="${o.id}" data-s="${n}">★</button>`).join('')}</div></div>`).join('')}
      ${open.map(o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}
      <button class="btn ghost" id="back">العودة لوضع العميل</button>`;
-    document.getElementById('pw').onclick = () => { online = !online; if (online) startGps(); else stopGps(); refresh(); };
-    document.getElementById('back').onclick = () => { online = false; stopGps(); tab = 'home'; route(); };
+    document.getElementById('pw').onclick = () => { online = !online; if (online) startGps(); else stopGps(); watchBg(online); refresh(); };
+    document.getElementById('back').onclick = () => { online = false; stopGps(); watchBg(false); tab = 'home'; route(); };
     bindPrice(el, refresh); bindPick(el, refresh);
     el.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.rc + '/rate-customer', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); refresh(); }));
     el.querySelectorAll('.dc[data-oid]').forEach(dc => { const c = document.createElement('button'); c.className = 'btn ghost'; c.textContent = '💬 شات مع العميل'; c.onclick = () => chatView(dc.dataset.oid, () => driverView()); dc.appendChild(c); });
@@ -385,7 +386,7 @@ splash();
 
 // ---------- القائمة والصفحات ----------
 const SITE_URL = 'https://mashaweer-app.github.io/';
-const VER = SHELL.name || CFG.VERSION || '1.11';
+const VER = SHELL.name || CFG.VERSION || '1.12';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
 applyFs();
@@ -412,8 +413,10 @@ function deleteView() {
 function adminView() {
   shell('لوحة المالك', '<div class="card empty">...</div>', {back: () => route(), tabs: false});
   go(api('/admin/drivers'), r => { const el = document.querySelector('.body'); if (!el) return;
-    el.innerHTML = `<div class="card"><b>إجمالي السائقين: ${ar(r.drivers.length)}</b><div class="hint">توصيلات مكتملة: ${ar(r.totalDone)} · إجمالي الأرباح (الأسعار المتفق عليها): ${ar(r.totalEarned)} جنيه<br>إجمالي عمولتك المستحقة: <b>${ar(r.totalBalance)} جنيه</b></div></div>` +
+    el.innerHTML = `<div class="card"><b>إجمالي السائقين: ${ar(r.drivers.length)}</b><div class="hint">توصيلات مكتملة: ${ar(r.totalDone)} · إجمالي الأرباح (الأسعار المتفق عليها): ${ar(r.totalEarned)} جنيه<br>إجمالي عمولتك المستحقة: <b>${ar(r.totalBalance)} جنيه</b></div></div><div class="card"><b>رقم استلام العمولة</b><div class="hint">فودافون كاش / إنستاباي. بيظهر للسائقين في كارت العمولة. سيبه فاضي لو مش عايز تظهره.</div><input class="pin" id="payto" dir="ltr" maxlength="60" placeholder="مثال: فودافون كاش 01xxxxxxxxx"><button class="btn" id="payto-s">حفظ الرقم</button></div>` +
       (r.drivers.map(d => `<div class="card"><b>${esc(d.name)}</b>${avgTxt(d.rating)}<div class="hint">الموبايل: ${d.phone ? `<a href="tel:${esc(d.phone)}" dir="ltr">${esc(d.phone)}</a>` : 'غير مسجل'}<br>${esc(d.email)}${d.vehicle ? '<br>المركبة: ' + esc(d.vehicle) : ''}</div><div class="hint">طلبات مكتملة: <b>${ar(d.done)}</b> · جارية: ${ar(d.active)}<br>الأرباح: <b>${ar(d.earned)} جنيه</b> (من ${ar(d.priced)} طلب له سعر متفق عليه)</div><div class="hint">عمولتك ${ar(d.commission.rate)}٪: مستحق <b style="color:${d.commission.locked ? '#b3262c' : 'inherit'}">${ar(d.commission.balance)} جنيه</b> · اتسدد ${ar(d.commission.paid)}${d.commission.locked ? ' · <b>موقوف عن الطلبات</b>' : ''}</div><input class="pin" id="sa-${d.id}" inputmode="decimal" dir="ltr" placeholder="المبلغ المستلم بالجنيه"><button class="btn ghost" data-st="${d.id}">تسجيل سداد</button></div>`).join('') || '<div class="card empty">مفيش سائقين لسه.</div>') + '<div class="hint" style="text-align:center">الأرباح مجموع الأسعار اللي اتفق عليها العميل والسائق. الدفع كاش بينهم والتطبيق مش بيتعامل مع فلوس. "تسجيل سداد" بتسجل بس إنك استلمت العمولة خارج التطبيق.</div>';
+    go(api('/admin/settings'), x => { const i = document.getElementById('payto'); if (i) i.value = x.payTo || ''; });
+    document.getElementById('payto-s').onclick = () => go(api('/admin/settings', {payTo: document.getElementById('payto').value}), () => toast('تم حفظ الرقم'));
     el.querySelectorAll('[data-st]').forEach(b => b.onclick = () => { const id = b.dataset.st, v = Number(document.getElementById('sa-' + id).value); if (!(v > 0)) return toast('اكتب المبلغ المستلم'); if (!b.dataset.c) { b.dataset.c = 1; b.textContent = 'اضغط تاني لتأكيد تسجيل ' + v + ' جنيه'; return; } go(api('/admin/drivers/' + id + '/settle', {amount: v}), () => { toast('تم تسجيل السداد'); adminView(); }); }); });
 }
 function page(title, html) { shell(title, `<div class="card doc">${html}</div>`, {back: () => route(), tabs: false}); }
