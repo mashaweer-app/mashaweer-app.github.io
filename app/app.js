@@ -134,7 +134,7 @@ function authView(mode = 'login', pre = {}) { window.__backFn = null; window.__a
      <label>البريد الإلكتروني (Gmail)</label><input id="em" dir="ltr" type="email" value="${esc(pre.em || '')}">
      <label>كلمة السر (٨ حروف على الأقل)</label><input id="pw" type="password" dir="ltr" autocomplete="new-password">
      <div class="card" style="margin:10px 0"><label style="display:flex;gap:8px;align-items:flex-start;font-size:14px"><input type="checkbox" id="tc" style="width:22px;height:22px;flex:none;margin-top:2px"><span>قرأت ووافقت على شروط الاستخدام وسياسة الخصوصية</span></label><details style="margin-top:6px"><summary class="hint" style="cursor:pointer">اقرأ الشروط والسياسة</summary><div class="doc" style="max-height:260px;overflow:auto;font-size:13px">${PAGES.terms}${PAGES.privacy}</div></details></div>
-     <div id="codebox" style="display:none"><label>كود التحقق اللي وصلك على البريد</label><input id="cd" inputmode="numeric" dir="ltr" maxlength="6"></div>
+     <div id="codebox" style="display:none"><label>كود التحقق اللي وصلك على البريد</label><input id="cd" inputmode="numeric" dir="ltr" maxlength="6"><button class="btn ghost" id="rs" type="button" style="margin-top:8px">إعادة إرسال الكود</button><div class="hint" style="margin-top:6px">لو الكود موصلش أو الإيميل غلط، عدّل الإيميل فوق واضغط إعادة إرسال الكود</div></div>
      <button class="btn" id="go">إرسال كود التحقق</button>`}
    ${CFG.GOOGLE_CLIENT_ID && !IS_APK ? '<div class="or">أو</div><div id="gbtn" style="display:flex;justify-content:center"></div>' : ''}
   </div></div>`;
@@ -147,6 +147,7 @@ function authView(mode = 'login', pre = {}) { window.__backFn = null; window.__a
   if (login) btn.onclick = () => go(api('/auth/login', {identifier: v('id'), password: document.getElementById('pw').value}), r => done(r));
   else {
     let sent = false;
+    document.getElementById('rs').onclick = () => { if (!sent) return toast('اطلب الكود الأول من الزرار الأساسي'); const rs = document.getElementById('rs'); rs.disabled = true; let n = 60; rs.textContent = 'استنى ' + n + ' ثانية...'; const tm = setInterval(() => { n--; if (n <= 0) { clearInterval(tm); rs.disabled = false; rs.textContent = 'إعادة إرسال الكود'; } else rs.textContent = 'استنى ' + n + ' ثانية...'; }, 1000); go(api('/auth/request-code', {email: v('em')}), () => toast('بعتنا كود جديد على ' + v('em'))); };
     btn.onclick = () => {
       if (role === 'driver' && vehicle === 'other') { const vt0 = v('vt'); if (vt0.length < 2 || vt0.length > 30 || /[<>&"'`\\{}\[\]]/.test(vt0)) return toast('اكتب نوع مركبتك: ٢ إلى ٣٠ حرف من غير رموز'); }
       if (!document.getElementById('tc').checked) return toast('لازم توافق على الشروط وسياسة الخصوصية الأول');
@@ -333,6 +334,12 @@ function pickBox(o, side) {
   return `<div class="card pbox"><b>تأكيد الاستلام</b><div class="hint">الاستلام يتم لما العميل والسائق يأكدوا الاتنين.</div><div class="hint">أنت: ${mine ? '✓ أكدت' : 'لسه'} · ${otherN}: ${ot ? '✓ أكد' : 'لسه'}</div>${mine ? '' : `<button class="btn or" data-pk="${o.id}">تم استلام الغرض</button>`}</div>`;
 }
 function bindPick(root, after) { root.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.pk + '/pickup', {}), r => { toast(r.status === 'picked' ? 'تم تأكيد الاستلام من الطرفين' : 'تم تأكيدك، في انتظار الطرف التاني'); after(); })); }
+function delBox(o, side) {
+  if (o.status !== 'picked' || !o.driver) return '';
+  const mine = side === 'customer' ? o.delCust : o.delDrv, ot = side === 'customer' ? o.delDrv : o.delCust, otherN = side === 'customer' ? 'السائق' : 'العميل';
+  return `<div class="card pbox"><b>تأكيد التوصيل</b><div class="hint">التوصيل يتم لما العميل والسائق يأكدوا الاتنين، وبعدها كل طرف يقيّم التاني.</div><div class="hint">أنت: ${mine ? '✓ أكدت' : 'لسه'} · ${otherN}: ${ot ? '✓ أكد' : 'لسه'}</div>${mine ? '' : `<button class="btn or" data-dv="${o.id}">${side === 'customer' ? 'تم الاستلام' : 'تم التوصيل'}</button>`}</div>`;
+}
+function bindDel(root, after) { root.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.dv + '/delivered', {}), r => { toast(r.status === 'done' ? 'تم تأكيد التوصيل من الطرفين' : 'تم تأكيدك، في انتظار الطرف التاني'); after(); })); }
 function orderView(id) {
   shell('تفاصيل الطلب', '<div class="card empty">...</div>', {back: () => { tab = 'orders'; ordersView(); }});
   const draw = r => {
@@ -346,9 +353,9 @@ function orderView(id) {
      <div class="hint">رقم الطلب ${esc(o.id)} · ${fmt(o.at)}</div>
      ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${avgTxt(o.driverAvg)}${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}${o.driverPhone ? `<br>رقم التواصل: <a href="tel:${esc(o.driverPhone)}" dir="ltr">${esc(o.driverPhone)}</a>` : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
      ${o.driverLoc ? `<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة · <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
-    </div>${priceBox(o, 'customer')}${pickBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: ${starsH(o.rating)}</div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}" class="sb">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' || o.status === 'accepted' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
+    </div>${priceBox(o, 'customer')}${pickBox(o, 'customer')}${delBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: ${starsH(o.rating)}</div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}" class="sb">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' || o.status === 'accepted' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
     if (o.driver && ['accepted', 'picked'].includes(o.status)) { const cb = document.createElement('button'); cb.className = 'btn ghost'; cb.id = 'chat'; cb.textContent = '💬 شات مع السائق'; cb.onclick = () => chatView(id, () => orderView(id)); const pb = el.querySelector('.card'); pb.insertAdjacentElement('afterend', cb); }
-    bindPrice(el, () => window.__refresh && window.__refresh()); bindPick(el, () => window.__refresh && window.__refresh());
+    bindPrice(el, () => window.__refresh && window.__refresh()); bindPick(el, () => window.__refresh && window.__refresh()); bindDel(el, () => window.__refresh && window.__refresh());
     if (keep) { const nw = document.getElementById('map'); if (nw) { nw.replaceWith(keep); try { map.resize(); } catch (e) {} } else { map.remove(); map = null; } }
     document.querySelectorAll('#st [data-s]').forEach(b => b.onclick = () => { hiStars(b); go(api('/orders/' + id + '/rate', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); window.__refresh && window.__refresh(); }); });
     if (o.driverLoc) { if (!map) mountMap('map', () => {}); if (map) { if (window._dm) window._dm.remove(); window._dm = new maplibregl.Marker({color: '#F5A623'}).setLngLat(o.driverLoc.ll).addTo(map); map.setCenter(o.driverLoc.ll); } }
@@ -409,18 +416,17 @@ function driverView() { window.__backFn = null; if (!onlineInit) { onlineInit = 
      <div class="dash"><div class="dc1"><span>إجمالي الأرباح (الأسعار المتفق عليها)</span><b><span class="cnt" data-n="${d.earnings || 0}">${ar(d.earnings || 0)}</span> <small>جنيه</small></b></div><div class="dc2" data-h="done" role="button"><span>✔ مكتملة</span><b class="cnt" data-n="${d.done}">${ar(d.done)}</b></div><div class="dc3" data-h="active" role="button"><span>⏳ جارية</span><b class="cnt" data-n="${d.mine.length}">${ar(d.mine.length)}</b></div><div class="dc4" data-h="cancelled" role="button"><span>✖ ملغية</span><b class="cnt" data-n="${(d.cancelled || 0) + (d.returned || 0)}">${ar((d.cancelled || 0) + (d.returned || 0))}</b></div><div class="dc5"><span>تقييمك</span><b>${d.rating ? ar(d.rating) : '-'}</b>${d.rating ? starsH(d.rating) : ''}${d.ratings ? '<small>(' + ar(d.ratings) + ' تقييم)</small>' : ''}</div></div>
      ${d.commission ? `<div class="card pbox" style="${d.commission.locked ? 'border:2px solid #b3262c' : d.commission.warn ? 'border:2px solid #F5A623' : ''}"><b>عمولة التطبيق (${ar(d.commission.rate)}٪ من السعر المتفق عليه)</b><div class="hint">المستحق عليك الآن: <b>${ar(d.commission.balance)} جنيه</b>${d.commission.paid ? ' · اتسدد قبل كده: ' + ar(d.commission.paid) + ' جنيه' : ''}</div><div class="hint">الدفع للعميل كاش ليك. ${d.commission.payTo ? 'العمولة بتتسدد لصاحب التطبيق أسبوعياً على: <b dir="ltr">' + esc(d.commission.payTo) + '</b>' : 'العمولة بتتسدد لصاحب التطبيق أسبوعياً بفودافون كاش أو إنستاباي (تواصل معاه من "تواصل معنا").'} لو المستحق وصل ${ar(d.commission.limit)} جنيه بيتوقف قبول الطلبات الجديدة لحد السداد.</div>${d.commission.locked ? '<div class="hint" style="color:#b3262c"><b>قبول الطلبات الجديدة متوقف لحد ما تسدد العمولة.</b></div>' : ''}</div>` : ''}
      ${d.mine.map(o => `<div class="card dc" data-oid="${o.id}"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a>${avgTxt(o.custAvg)}</div>
-       ${priceBox(o, 'driver')}${pickBox(o, 'driver')}${o.status === 'picked' ? `<button class="btn or" data-n="${o.id}">تم التوصيل</button>` : ''}${o.status === 'accepted' ? `<button class="btn ghost" data-rt="${o.id}">ارجاع الطلب</button>` : ''}</div>`).join('')}
+       ${priceBox(o, 'driver')}${pickBox(o, 'driver')}${delBox(o, 'driver')}${o.status === 'accepted' ? `<button class="btn ghost" data-rt="${o.id}">ارجاع الطلب</button>` : ''}</div>`).join('')}
      ${(d.toRate || []).map(o => `<div class="card" style="text-align:center"><b>قيّم العميل ${esc(o.customer)}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rc="${o.id}" data-s="${n}" class="sb">★</button>`).join('')}</div></div>`).join('')}
      ${open.map(o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}`;
     document.getElementById('pw').onclick = () => { online = !online; try { localStorage.setItem('mashaweer.online', online ? '1' : '0'); } catch (e) {} if (online) startGps(); else stopGps(); watchBg(online); refresh(); };
     el.querySelectorAll('[data-h]').forEach(c => c.onclick = () => historyView(c.dataset.h, ({done: 'الطلبات المكتملة', active: 'الطلبات الجارية', cancelled: 'الطلبات الملغية'})[c.dataset.h]));
     if (!el.dataset.anim) { el.dataset.anim = 1; el.querySelectorAll('.cnt').forEach(countUp); }
-    bindPrice(el, refresh); bindPick(el, refresh);
+    bindPrice(el, refresh); bindPick(el, refresh); bindDel(el, refresh);
     el.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { hiStars(b); go(api('/orders/' + b.dataset.rc + '/rate-customer', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); refresh(); }); });
     el.querySelectorAll('.dc[data-oid]').forEach(dc => { const c = document.createElement('button'); c.className = 'btn ghost'; c.textContent = '💬 شات مع العميل'; c.onclick = () => chatView(dc.dataset.oid, () => driverView()); dc.appendChild(c); });
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.a + '/accept', {}), refresh));
     el.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'اضغط تاني للتأكيد'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'ارجاع الطلب'; }, 4000); return; } go(api('/driver/orders/' + b.dataset.rt + '/return', {}), () => { toast('رجّعت الطلب'); refresh(); }); });
-    el.querySelectorAll('[data-n]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.n + '/next', {}), refresh));
   };
   const refresh = quietPoll(() => api('/driver/orders', null, true), draw);
   window.__refresh = refresh; refresh(); timer = setInterval(() => { if (!document.hidden) refresh(); }, 15000);
