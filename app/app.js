@@ -215,11 +215,27 @@ function homeView() { if (S.user && S.user.role === 'driver') return driverView(
     <button class="tile t-parcel" id="t-parcel">${I.box}<span>توصيل الأغراض</span></button>
     <button class="tile t-food" id="t-food">${I.fork}<span>توصيل الطلبات</span></button>
   </div>
+  <button class="btn ghost" id="drvbtn" style="margin:10px 0">🚗 السائقين المتاحين دلوقتي</button>
   <div class="sec">آخر طلباتك</div><div id="recent"><div class="card empty">...</div></div>`);
   document.getElementById('t-food').onclick = () => orderForm('food');
   document.getElementById('t-parcel').onclick = () => orderForm('parcel');
   document.getElementById('t-ride').onclick = () => RIDES_ENABLED ? orderForm('ride') : toast('خدمة الركاب قريباً بإذن الله');
+  document.getElementById('drvbtn').onclick = () => driversView();
   go(api('/orders'), r => { const el = document.getElementById('recent'); if (!el) return; el.innerHTML = r.orders.length ? r.orders.slice(0, 3).map(orderCard).join('') : '<div class="card empty">لا توجد طلبات بعد.<br>اختار خدمة من الأعلى وابدأ.</div>'; bindCards(); });
+}
+function driversView() { window.__backFn = null;
+  destroyMap();
+  shell('السائقين المتاحين', `<div class="card"><div class="hint">السائقين المتصلين حالياً، مرتبين بالأعلى تقييماً. مواقعهم على الخريطة تقريبية (حوالي نص كيلو) لخصوصيتهم.</div></div><div class="map" id="dmap"></div><div id="dlist"><div class="card empty">جاري التحميل...</div></div>`, {back: () => route(), tabs: false});
+  let myLL = null, data = null;
+  const distTxt = ll => { if (!myLL || !ll) return ''; const dx = (ll[0] - myLL[0]) * 96.6 * Math.cos(myLL[1] * Math.PI / 180), dy = (ll[1] - myLL[1]) * 110.6; const k = Math.sqrt(dx * dx + dy * dy); return k < 0.95 ? 'أقل من كيلو منك' : 'يبعد حوالي ' + String(Math.round(k * 10) / 10).replace('.', '٫') + ' كم'; };
+  const draw = () => { const el = document.getElementById('dlist'); if (!el || !data) return;
+    el.innerHTML = data.length ? data.map((d, i) => `<div class="card"><div class="row"><b>${esc(d.name)}</b>${i === 0 && d.avg ? '<span class="pill s-done">الأعلى تقييماً</span>' : ''}</div><div class="hint">${esc(d.vehicle)}${d.avg ? ' · ' + starsH(d.avg) + ' ' + String(d.avg).replace('.', '٫') + ' (' + ar(d.ratings) + ' تقييم)' : ' · لسه مفيش تقييمات'} · ${ar(d.done)} طلب مكتمل${myLL ? ' · ' + distTxt(d.ll) : ''}</div></div>`).join('') : '<div class="card empty">مفيش سائقين متصلين دلوقتي.<br>اطلب عادي وأقرب سائق متاح هيقبل طلبك.</div>';
+    if (window._dms) window._dms.forEach(m => m.remove()); window._dms = [];
+    if (map) { data.forEach(d => { window._dms.push(new maplibregl.Marker({color: '#F5A623'}).setLngLat(d.ll).addTo(map)); }); if (data.length) map.setCenter(data[0].ll); }
+  };
+  mountMap('dmap', () => {});
+  go(api('/drivers/online'), r => { data = r.drivers; draw(); });
+  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { myLL = [p.coords.longitude, p.coords.latitude]; draw(); }, () => {});
 }
 // ---------- السعر ----------
 function priceBox(o, side) {
@@ -321,7 +337,7 @@ function stepper(st) {
 const mapsLink = ll => 'https://www.google.com/maps?q=' + ll[1] + ',' + ll[0];
 const placeTxt = (t, ll) => t ? esc(t) : 'نقطة على الخريطة' + (ll ? ` · <a href="${mapsLink(ll)}">افتح في الخرائط</a>` : '');
 const starsH = v => { v = +v || 0; return '<span class="stars-r" aria-label="' + v + ' من 5">' + [0, 1, 2, 3, 4].map(i => '<i style="--f:' + Math.round(Math.max(0, Math.min(1, v - i)) * 100) + '%">★</i>').join('') + '</span>'; };
-const avgTxt = v => v ? ' · ' + starsH(v) + ' ' + String(v).replace('.', '٫') : '';
+const avgTxt = (v, n) => v ? ' · ' + starsH(v) + ' ' + String(v).replace('.', '٫') + (n ? ' (' + ar(n) + ' تقييم)' : '') : '';
 const histRow = o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="hint">العميل: ${esc(o.customer)}${o.price ? ' · السعر: <b>' + ar(o.price) + ' جنيه</b>' : ''}</div><div class="hint">الحالة: ${o.returned ? 'رجّعته' : ({done: 'مكتمل', cancelled: 'ملغي', accepted: 'جاري', picked: 'جاري'}[o.status] || o.status)}</div></div>`;
 function historyView(type, title) {
   shell(title, '<div id="hv"><p class="hint" style="text-align:center">جاري التحميل...</p></div>', {dark: true, tabs: false, back: () => driverView()});
@@ -351,7 +367,7 @@ function orderView(id) {
      <p>من: ${placeTxt(o.from, o.fromLL)}<br>إلى: ${placeTxt(o.to, o.toLL)}</p>
      ${o.desc ? `<p>${esc(o.desc)}</p>` : ''}
      <div class="hint">رقم الطلب ${esc(o.id)} · ${fmt(o.at)}</div>
-     ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${avgTxt(o.driverAvg)}${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}${o.driverPhone ? `<br>رقم التواصل: <a href="tel:${esc(o.driverPhone)}" dir="ltr">${esc(o.driverPhone)}</a>` : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
+     ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${avgTxt(o.driverAvg, o.driverRatings)}${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}${o.driverPhone ? `<br>رقم التواصل: <a href="tel:${esc(o.driverPhone)}" dir="ltr">${esc(o.driverPhone)}</a>` : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
      ${o.driverLoc ? `<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة · <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
     </div>${priceBox(o, 'customer')}${pickBox(o, 'customer')}${delBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: ${starsH(o.rating)}</div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}" class="sb">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' || o.status === 'accepted' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
     if (o.driver && ['accepted', 'picked'].includes(o.status)) { const cb = document.createElement('button'); cb.className = 'btn ghost'; cb.id = 'chat'; cb.textContent = '💬 شات مع السائق'; cb.onclick = () => chatView(id, () => orderView(id)); const pb = el.querySelector('.card'); pb.insertAdjacentElement('afterend', cb); }
@@ -415,10 +431,10 @@ function driverView() { window.__backFn = null; if (!onlineInit) { onlineInit = 
      <p style="text-align:center">${online ? (open.length || d.mine.length ? '' : 'في انتظار طلبات جديدة...') : 'اضغط للاتصال واستقبال الطلبات'}</p>
      <div class="dash"><div class="dc1"><span>إجمالي الأرباح (الأسعار المتفق عليها)</span><b><span class="cnt" data-n="${d.earnings || 0}">${ar(d.earnings || 0)}</span> <small>جنيه</small></b></div><div class="dc2" data-h="done" role="button"><span>✔ مكتملة</span><b class="cnt" data-n="${d.done}">${ar(d.done)}</b></div><div class="dc3" data-h="active" role="button"><span>⏳ جارية</span><b class="cnt" data-n="${d.mine.length}">${ar(d.mine.length)}</b></div><div class="dc4" data-h="cancelled" role="button"><span>✖ ملغية</span><b class="cnt" data-n="${(d.cancelled || 0) + (d.returned || 0)}">${ar((d.cancelled || 0) + (d.returned || 0))}</b></div><div class="dc5"><span>تقييمك</span><b>${d.rating ? ar(d.rating) : '-'}</b>${d.rating ? starsH(d.rating) : ''}${d.ratings ? '<small>(' + ar(d.ratings) + ' تقييم)</small>' : ''}</div></div>
      ${d.commission ? `<div class="card pbox" style="${d.commission.locked ? 'border:2px solid #b3262c' : d.commission.warn ? 'border:2px solid #F5A623' : ''}"><b>عمولة التطبيق (${ar(d.commission.rate)}٪ من السعر المتفق عليه)</b><div class="hint">المستحق عليك الآن: <b>${ar(d.commission.balance)} جنيه</b>${d.commission.paid ? ' · اتسدد قبل كده: ' + ar(d.commission.paid) + ' جنيه' : ''}</div><div class="hint">الدفع للعميل كاش ليك. ${d.commission.payTo ? 'العمولة بتتسدد لصاحب التطبيق أسبوعياً على: <b dir="ltr">' + esc(d.commission.payTo) + '</b>' : 'العمولة بتتسدد لصاحب التطبيق أسبوعياً بفودافون كاش أو إنستاباي (تواصل معاه من "تواصل معنا").'} لو المستحق وصل ${ar(d.commission.limit)} جنيه بيتوقف قبول الطلبات الجديدة لحد السداد.</div>${d.commission.locked ? '<div class="hint" style="color:#b3262c"><b>قبول الطلبات الجديدة متوقف لحد ما تسدد العمولة.</b></div>' : ''}</div>` : ''}
-     ${d.mine.map(o => `<div class="card dc" data-oid="${o.id}"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a>${avgTxt(o.custAvg)}</div>
+     ${d.mine.map(o => `<div class="card dc" data-oid="${o.id}"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a>${avgTxt(o.custAvg, o.custRatings)}</div>
        ${priceBox(o, 'driver')}${pickBox(o, 'driver')}${delBox(o, 'driver')}${o.status === 'accepted' ? `<button class="btn ghost" data-rt="${o.id}">ارجاع الطلب</button>` : ''}</div>`).join('')}
      ${(d.toRate || []).map(o => `<div class="card" style="text-align:center"><b>قيّم العميل ${esc(o.customer)}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rc="${o.id}" data-s="${n}" class="sb">★</button>`).join('')}</div></div>`).join('')}
-     ${open.map(o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}`;
+     ${open.map(o => `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}${o.custAvg ? `<div class="hint">تقييم العميل: ${starsH(o.custAvg)} ${String(o.custAvg).replace('.', '٫')}${o.custRatings ? ' (' + ar(o.custRatings) + ' تقييم)' : ''}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}`;
     document.getElementById('pw').onclick = () => { online = !online; try { localStorage.setItem('mashaweer.online', online ? '1' : '0'); } catch (e) {} if (online) startGps(); else stopGps(); watchBg(online); refresh(); };
     el.querySelectorAll('[data-h]').forEach(c => c.onclick = () => historyView(c.dataset.h, ({done: 'الطلبات المكتملة', active: 'الطلبات الجارية', cancelled: 'الطلبات الملغية'})[c.dataset.h]));
     if (!el.dataset.anim) { el.dataset.anim = 1; el.querySelectorAll('.cnt').forEach(countUp); }
