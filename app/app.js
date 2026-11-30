@@ -256,29 +256,67 @@ function bindPrice(root, after) {
 const orderCard = o => `<div class="card" data-o="${o.id}"><div class="row"><b>${KIND[o.kind]}</b><span class="pill ${ST[o.status][1]}">${ST[o.status][0]}</span></div><div class="hint">${esc(o.from) || 'نقطة على الخريطة'} ← ${esc(o.to) || 'نقطة على الخريطة'}<br>${fmt(o.at)}</div></div>`;
 const bindCards = () => $app.querySelectorAll('[data-o]').forEach(c => c.onclick = () => orderView(c.dataset.o));
 
+const hav = (a, b) => { const R = 6371, d = Math.PI / 180, dl = (b[1] - a[1]) * d, dg = (b[0] - a[0]) * d, x = Math.sin(dl / 2) ** 2 + Math.cos(a[1] * d) * Math.cos(b[1] * d) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
 function orderForm(kind) {
   const draft = {kind, fromLL: null, toLL: null, vehicle: 'car'}, isRide = kind === 'ride';
   shell(KIND[kind], `
   <div class="card">
    ${isRide ? `<label>نوع المركبة</label><div class="seg" id="veh"><button data-v="car" class="on">سيارة</button><button data-v="moto">موتوسيكل</button><button data-v="tuk">توكتوك</button></div><div class="hint">السعر يُتفق عليه مع السائق.</div>` : ''}
+   <label>حدد على الخريطة (الأسهل)</label>
+   <div class="seg" id="m"><button data-m="from" class="on">نقطة الاستلام</button><button data-m="to">نقطة التوصيل</button></div>
+   <button class="btn ghost" id="loc" type="button">حدد موقعي الحالي</button>
+   <div class="map big" id="map"></div><div class="hint" id="mh">اضغط على الخريطة لتحديد الموقع (اختياري).</div>
+   <div id="est"></div>
    <label>${kind === 'food' ? 'المحل / المطعم (الاستلام من)' : isRide ? 'من (موقعك)' : 'الاستلام من'}</label><input id="from" placeholder="اكتب العنوان أو اسم المكان"><div id="pl-from"></div>
    <label>${isRide ? 'إلى (وجهتك)' : 'التوصيل إلى'}</label><input id="to" placeholder="اكتب العنوان أو اسم المكان"><div id="pl-to"></div>
-   <label>حدد على الخريطة</label>
-   <div class="seg" id="m"><button data-m="from" class="on">نقطة الاستلام</button><button data-m="to">نقطة التوصيل</button></div>
-   <div class="map" id="map"></div><div class="hint">اضغط على الخريطة لتحديد الموقع (اختياري).</div>
    ${isRide ? '' : `<label>${kind === 'food' ? 'الطلب (إيه المطلوب؟)' : 'وصف الغرض'}</label><textarea id="desc" placeholder="${kind === 'food' ? 'اكتب الأصناف والكميات' : 'مثال: شنطة صغيرة، مستندات...'}"></textarea>`}
    <div class="hint">الدفع كاش للسائق، والسعر يتفق عليه معه. رقمك (${esc(S.user.phone || '')}) هيظهر للسائق بعد ما يقبل الطلب.</div>
   </div>
   <button class="btn or" id="go">${isRide ? 'طلب الرحلة' : 'تأكيد الطلب'}</button>`, {back: homeView, tabs: false});
-  let mode = 'from', mk = {}; window.setTimeout(() => placeChips(draft, isRide), 50);
-  const m = mountMap('map', ll => {
-    draft[mode + 'LL'] = [+ll.lng.toFixed(5), +ll.lat.toFixed(5)];
-    if (mk[mode]) mk[mode].remove();
-    mk[mode] = new maplibregl.Marker({color: mode === 'from' ? '#2F6FE4' : '#E5383B'}).setLngLat(ll).addTo(map);
-  });
+  let mode = 'from', mk = {}, PR = null; window.setTimeout(() => placeChips(draft, isRide), 50);
+  const pin = (md, ll) => { // ll = [lng,lat]
+    draft[md + 'LL'] = [+ll[0].toFixed(5), +ll[1].toFixed(5)];
+    if (mk[md]) mk[md].remove();
+    if (!map) return;
+    const el = document.createElement('div'); el.className = 'pin2 pn-' + md; el.textContent = md === 'from' ? 'من' : 'إلى';
+    mk[md] = new maplibregl.Marker({element: el, anchor: 'bottom'}).setLngLat(ll).addTo(map);
+    drawRoute();
+  };
+  const setMode = md => { mode = md; document.querySelectorAll('#m button').forEach(x => x.classList.toggle('on', x.dataset.m === md)); };
+  let estSeq = 0;
+  const drawRoute = async () => {
+    const a = draft.fromLL, b = draft.toLL, box = document.getElementById('est');
+    const clearLine = () => { try { if (map && map.getSource('rt')) { map.removeLayer('rt'); map.removeSource('rt'); } } catch (e) {} };
+    if (!a || !b) { clearLine(); if (box) box.innerHTML = PR && PR.on ? '<div class="card pbox"><div class="hint">حدد نقطة الاستلام والتوصيل على الخريطة وهنحسبلك السعر التقريبي.</div></div>' : ''; return; }
+    const seq = ++estSeq; let km = null, geo = null, approx = false;
+    try { const ctl = new AbortController(); setTimeout(() => ctl.abort(), 6000); const r = await (await fetch(`https://router.project-osrm.org/route/v1/driving/${a[0]},${a[1]};${b[0]},${b[1]}?overview=full&geometries=geojson`, {signal: ctl.signal})).json(); if (r.routes && r.routes[0]) { km = r.routes[0].distance / 1000; geo = r.routes[0].geometry; } } catch (e) {}
+    if (seq !== estSeq) return;
+    if (km == null) { km = hav(a, b) * 1.35; approx = true; }
+    clearLine();
+    if (geo && map) { const add = () => { try { map.addSource('rt', {type: 'geojson', data: {type: 'Feature', geometry: geo}}); map.addLayer({id: 'rt', type: 'line', source: 'rt', paint: {'line-color': '#2F6FE4', 'line-width': 5, 'line-opacity': .85}}); } catch (e) {} }; map.isStyleLoaded() ? add() : map.once('load', add); }
+    if (map) { const bb = new maplibregl.LngLatBounds(a, a).extend(b); map.fitBounds(bb, {padding: 50, maxZoom: 16, duration: 500}); }
+    if (box && PR && PR.on) {
+      const r = (PR.perKm || {})[isRide ? draft.vehicle : 'delivery'], est = Math.max(PR.min || 0, Math.round(((PR.base || 0) + (r || 0) * km) / 5) * 5);
+      box.innerHTML = `<div class="card pbox"><b>السعر التقريبي: ${est} جنيه</b><div class="hint">المسافة حوالي ${km.toFixed(1)} كم${approx ? ' (تقدير بالخط المستقيم)' : ''}. ده تقدير بس، والسعر النهائي بتتفق عليه مع السائق.</div></div>`; draft.est = est;
+    }
+  };
+  const locate = (auto) => {
+    if (!navigator.geolocation) return auto || toast('الجهاز لا يدعم تحديد الموقع');
+    const h = document.getElementById('mh'); if (h && !auto) h.textContent = 'بحدد موقعك...';
+    navigator.geolocation.getCurrentPosition(p => {
+      const ll = [p.coords.longitude, p.coords.latitude];
+      if (ll[0] < 31.3 || ll[0] > 31.7 || ll[1] < 26.6 || ll[1] > 26.95) { if (h) h.textContent = 'موقعك خارج طهطا. حدد النقطة على الخريطة.'; return auto || toast('موقعك مش في طهطا'); }
+      const md = auto ? (kind === 'food' ? 'to' : 'from') : mode; pin(md, ll); setMode(md);
+      if (map) map.easeTo({center: ll, zoom: 16}); if (h) h.textContent = 'تم تحديد موقعك. تقدر تحرك النقطة بالضغط على مكان تاني.';
+    }, () => { if (h) h.textContent = auto ? 'اضغط على الخريطة لتحديد الموقع (اختياري).' : 'مقدرتش أحدد موقعك. اتأكد إن الموقع شغال وإن التطبيق مسموح له.'; }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000});
+  };
+  const m = mountMap('map', ll => pin(mode, [ll.lng, ll.lat]));
+  document.getElementById('loc').onclick = () => locate(false);
+  fetch('https://mashaweer-app.github.io/pricing.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(r => { PR = r; drawRoute(); }).catch(() => {}); drawRoute();
+  window.setTimeout(() => locate(true), 400);
   document.querySelectorAll('#m button').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('#m button').forEach(x => x.classList.toggle('on', x === b)); });
   const veh = document.getElementById('veh');
-  if (veh) veh.querySelectorAll('button').forEach(b => b.onclick = () => { draft.vehicle = b.dataset.v; veh.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); });
+  if (veh) veh.querySelectorAll('button').forEach(b => b.onclick = () => { draft.vehicle = b.dataset.v; veh.querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b)); drawRoute(); });
   document.getElementById('go').onclick = () => {
     const v = id => (document.getElementById(id)?.value || '').trim();
     Object.assign(draft, {from: v('from'), to: v('to'), desc: v('desc')}); draft.cid = draft.cid || ('c' + Date.now().toString(36) + Math.random().toString(36).slice(2, 10));
