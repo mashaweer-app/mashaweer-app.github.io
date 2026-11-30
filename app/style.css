@@ -120,4 +120,6 @@ body.dk{background:#0a1020}
 
 .cbadge{display:inline-block;min-width:22px;height:22px;line-height:22px;padding:0 6px;border-radius:11px;background:#E5383B;color:#fff;font:800 13px system-ui;text-align:center;margin-inline-start:8px;vertical-align:middle;animation:cbp 1.4s ease-in-out infinite}@keyframes cbp{50%{transform:scale(1.18)}}
 
-.near-pin{background:#14284B;color:#fff;border:2px solid #F5A623;border-radius:18px;padding:5px 9px;font:bold 12px sans-serif;box-shadow:0 2px 5px #0005;white-space:nowrap}.near-list:empty{display:none}
+.near-pin{background:#2F6FE4;color:#fff;border:2px solid #fff;border-radius:18px;padding:5px 9px;font:bold 12px sans-serif;box-shadow:0 2px 5px #0005;white-space:nowrap}.near-list:empty{display:none}
+
+.customer-pin{background:#D62839;color:#fff;border:2px solid #fff;border-radius:50%;width:34px;height:34px;display:flex;align-items:center;justify-content:center;font:bold 12px sans-serif;box-shadow:0 2px 5px #0006;z-index:2}
