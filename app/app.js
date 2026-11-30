@@ -435,7 +435,7 @@ function orderView(id) {
      ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${avgTxt(o.driverAvg, o.driverRatings)}${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}${o.driverPhone ? `<br>رقم التواصل: <a href="tel:${esc(o.driverPhone)}" dir="ltr">${esc(o.driverPhone)}</a>` : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
      ${o.driverLoc ? `<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة · <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
     </div>${priceBox(o, 'customer')}${pickBox(o, 'customer')}${delBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: ${starsH(o.rating)}</div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}" class="sb">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' || o.status === 'accepted' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
-    if (o.driver && ['accepted', 'picked'].includes(o.status)) { const cb = document.createElement('button'); cb.className = 'btn ghost'; cb.id = 'chat'; cb.textContent = '💬 شات مع السائق'; cb.onclick = () => chatView(id, () => orderView(id)); const pb = el.querySelector('.card'); pb.insertAdjacentElement('afterend', cb); }
+    if (o.driver && ['accepted', 'picked'].includes(o.status)) { const cb = document.createElement('button'); cb.className = 'btn ghost'; cb.id = 'chat'; chatBtn(cb, id, '💬 شات مع السائق'); cb.onclick = () => chatView(id, () => orderView(id)); const pb = el.querySelector('.card'); pb.insertAdjacentElement('afterend', cb); }
     bindPrice(el, () => window.__refresh && window.__refresh()); bindPick(el, () => window.__refresh && window.__refresh()); bindDel(el, () => window.__refresh && window.__refresh());
     if (keep) { const nw = document.getElementById('map'); if (nw) { nw.replaceWith(keep); try { map.resize(); } catch (e) {} } else { map.remove(); map = null; } }
     document.querySelectorAll('#st [data-s]').forEach(b => b.onclick = () => { hiStars(b); go(api('/orders/' + id + '/rate', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); window.__refresh && window.__refresh(); }); });
@@ -445,6 +445,19 @@ function orderView(id) {
   const poll = quietPoll(() => api('/orders/' + id, null, true), draw);
   window.__refresh = poll; poll(); timer = setInterval(poll, 10000);
 }
+const SEEN_K = 'mashaweer.chatseen'; let seenM = {}; try { seenM = JSON.parse(localStorage.getItem(SEEN_K) || '{}'); } catch (e) {}
+const unreadN = {};
+const chatBadge = id => unreadN[id] ? '<span class="cbadge">' + (unreadN[id] > 9 ? '9+' : unreadN[id]) + '</span>' : '';
+const chatBtn = (b, id, label) => { b.dataset.cid = id; b.dataset.label = label; b.innerHTML = label + chatBadge(id); };
+const updBadges = () => document.querySelectorAll('[data-cid]').forEach(b => { b.innerHTML = b.dataset.label + chatBadge(b.dataset.cid); });
+const markSeen = (id, last) => { seenM[id] = Math.max(seenM[id] || 0, last || 0); try { localStorage.setItem(SEEN_K, JSON.stringify(seenM)); } catch (e) {} if (unreadN[id]) { unreadN[id] = 0; updBadges(); } };
+let chatTickBusy = false;
+setInterval(async () => {
+  if (document.hidden || !S.token || chatTickBusy || document.getElementById('cm')) return;
+  const ids = [...new Set([...document.querySelectorAll('[data-cid]')].map(b => b.dataset.cid))]; if (!ids.length) return;
+  chatTickBusy = true;
+  try { for (const id of ids) { try { const r = await api('/orders/' + id + '/messages?after=' + (seenM[id] || 0), null, true), n = (r.messages || []).filter(m => !m.mine).length; if (n !== (unreadN[id] || 0)) { unreadN[id] = n; updBadges(); } } catch (e) {} } } finally { chatTickBusy = false; }
+}, 7000);
 function chatView(id, back) {
   shell('الشات', `<div id="cm" class="cm"><div class="hint" style="text-align:center">...</div></div><div id="cmore"></div>
    <div class="cin" id="cin"><input id="ct" maxlength="500" placeholder="اكتب رسالة..." autocomplete="off"><button class="btn" id="cs">إرسال</button></div>
@@ -452,7 +465,7 @@ function chatView(id, back) {
   let last = 0, sending = false; const box = () => document.getElementById('cm');
   const add = ms => { const el = box(); if (!el) return; if (!last) el.innerHTML = ''; const near = el.scrollHeight - el.scrollTop - el.clientHeight < 80 || !last;
     ms.forEach(m => { last = Math.max(last, m.id); const d = document.createElement('div'); d.className = 'msg ' + (m.mine ? 'me' : 'ot'); d.innerHTML = esc(m.text) + '<small>' + new Date(m.at).toLocaleTimeString('ar-EG', {hour: '2-digit', minute: '2-digit'}) + '</small>'; el.appendChild(d); });
-    if (!last) el.innerHTML = '<div class="hint" style="text-align:center">مفيش رسائل لسه. ابدأ المحادثة.</div>'; if (near) el.scrollTop = el.scrollHeight; };
+    if (!last) el.innerHTML = '<div class="hint" style="text-align:center">مفيش رسائل لسه. ابدأ المحادثة.</div>'; if (near) el.scrollTop = el.scrollHeight; markSeen(id, last); };
   const poll = quietPoll(() => api('/orders/' + id + '/messages?after=' + last, null, true), r => {
     if (r.messages.length) add(r.messages); else if (!last && box()) box().innerHTML = '<div class="hint" style="text-align:center">مفيش رسائل لسه. ابدأ المحادثة.</div>';
     const ci = document.getElementById('cin'), cm = document.getElementById('cmore'); if (!ci) return;
@@ -505,7 +518,7 @@ function driverView() { window.__backFn = null; if (!onlineInit) { onlineInit = 
     if (!el.dataset.anim) { el.dataset.anim = 1; el.querySelectorAll('.cnt').forEach(countUp); }
     bindPrice(el, refresh); bindPick(el, refresh); bindDel(el, refresh);
     el.querySelectorAll('[data-rc]').forEach(b => b.onclick = () => { hiStars(b); go(api('/orders/' + b.dataset.rc + '/rate-customer', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); refresh(); }); });
-    el.querySelectorAll('.dc[data-oid]').forEach(dc => { const c = document.createElement('button'); c.className = 'btn ghost'; c.textContent = '💬 شات مع العميل'; c.onclick = () => chatView(dc.dataset.oid, () => driverView()); dc.appendChild(c); });
+    el.querySelectorAll('.dc[data-oid]').forEach(dc => { const c = document.createElement('button'); c.className = 'btn ghost'; chatBtn(c, dc.dataset.oid, '💬 شات مع العميل'); c.onclick = () => chatView(dc.dataset.oid, () => driverView()); dc.appendChild(c); });
     el.querySelectorAll('[data-a]').forEach(b => b.onclick = () => go(api('/driver/orders/' + b.dataset.a + '/accept', {}), refresh));
     el.querySelectorAll('[data-rt]').forEach(b => b.onclick = () => { if (!b.dataset.sure) { b.dataset.sure = 1; b.textContent = 'اضغط تاني للتأكيد'; setTimeout(() => { b.dataset.sure = ''; b.textContent = 'ارجاع الطلب'; }, 4000); return; } go(api('/driver/orders/' + b.dataset.rt + '/return', {}), () => { toast('رجّعت الطلب'); refresh(); }); });
   };
