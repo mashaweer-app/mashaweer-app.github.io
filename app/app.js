@@ -410,11 +410,12 @@ function historyView(type, title) {
 }
 function countUp(el) { const to = +el.dataset.n || 0; if (!to || matchMedia('(prefers-reduced-motion: reduce)').matches) { el.textContent = ar(to); return; } let t0 = null; const step = t => { t0 = t0 || t; const k = Math.min(1, (t - t0) / 600); el.textContent = ar(Math.round(to * (1 - Math.pow(1 - k, 3)))); if (k < 1) requestAnimationFrame(step); }; requestAnimationFrame(step); }
 function pickBox(o, side) {
-  if (o.status !== 'accepted' || !o.driver) return '';
-  const mine = side === 'customer' ? o.pickCust : o.pickDrv, ot = side === 'customer' ? o.pickDrv : o.pickCust, otherN = side === 'customer' ? 'السائق' : 'العميل';
-  return `<div class="card pbox"><b>تأكيد الاستلام</b><div class="hint">الاستلام يتم لما العميل والسائق يأكدوا الاتنين.</div><div class="hint">أنت: ${mine ? '✓ أكدت' : 'لسه'} · ${otherN}: ${ot ? '✓ أكد' : 'لسه'}</div>${mine ? '' : `<button class="btn or" data-pk="${o.id}">تم استلام الغرض</button>`}</div>`;
+  if (!o.driver || !['accepted', 'picked', 'done'].includes(o.status)) return '';
+  if (side === 'customer') return `<div class="card pbox"><b>${o.status === 'accepted' ? 'السائق لسه ما استلمش الغرض' : 'تم استلام طلبك'}</b></div>`;
+  if (o.status !== 'accepted') return '';
+  return `<div class="card pbox"><b>تأكيد الاستلام</b><div class="hint">أكد بعد ما تستلم الغرض.</div><button class="btn or" data-pk="${esc(o.id)}">تم استلام الغرض</button></div>`;
 }
-function bindPick(root, after) { root.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.pk + '/pickup', {}), r => { toast(r.status === 'picked' ? 'تم تأكيد الاستلام من الطرفين' : 'تم تأكيدك، في انتظار الطرف التاني'); after(); })); }
+function bindPick(root, after) { root.querySelectorAll('[data-pk]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.pk + '/pickup', {}), r => { toast('تم تأكيد استلام الطلب'); after(); })); }
 function delBox(o, side) {
   if (o.status !== 'picked' || !o.driver) return '';
   const mine = side === 'customer' ? o.delCust : o.delDrv, ot = side === 'customer' ? o.delDrv : o.delCust, otherN = side === 'customer' ? 'السائق' : 'العميل';
