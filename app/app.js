@@ -102,7 +102,7 @@ function quietPoll(fetcher, draw) {
       if (fails >= 5 && !document.getElementById('weak')) { const b = document.querySelector('.body'); if (b) { const d = document.createElement('div'); d.id = 'weak'; d.className = 'hint'; d.style.cssText = 'text-align:center;color:#8a5a00'; d.textContent = 'النت تعبان شوية، بنحاول تاني لوحدنا'; b.prepend(d); } } })
       .finally(() => { busy = false; }); };
 }
-function destroyMap() { if (map) { map.remove(); map = null; } if (timer) { clearInterval(timer); timer = null; } window.__refresh = null; }
+function destroyMap() { if (window.nearStop) { window.nearStop(); window.nearStop = null; }  if (map) { map.remove(); map = null; } if (timer) { clearInterval(timer); timer = null; } window.__refresh = null; }
 const SIGN = n => `<div class="logo-top">${LOGO(90)}</div>`;
 
 function splash() { window.__backFn = null;
@@ -216,29 +216,39 @@ function homeView() { if (S.user && S.user.role === 'driver') return driverView(
     <button class="tile t-food" id="t-food">${I.fork}<span>توصيل الطلبات</span></button>
   </div>
   <button class="btn ghost" id="drvbtn" style="margin:10px 0">🚗 السائقين المتاحين دلوقتي</button>
-  <div class="sec">آخر طلباتك</div><div id="recent"><div class="card empty">...</div></div>`);
+  ${nearbyBox('hmap')}<div class="sec">آخر طلباتك</div><div id="recent"><div class="card empty">...</div></div>`);
   document.getElementById('t-food').onclick = () => orderForm('food');
   document.getElementById('t-parcel').onclick = () => orderForm('parcel');
   document.getElementById('t-ride').onclick = () => RIDES_ENABLED ? orderForm('ride') : toast('خدمة الركاب قريباً بإذن الله');
-  document.getElementById('drvbtn').onclick = () => driversView();
+  document.getElementById('drvbtn').onclick = () => driversView(); startNearby('hmap');
   go(api('/orders'), r => { const el = document.getElementById('recent'); if (!el) return; el.innerHTML = r.orders.length ? r.orders.slice(0, 3).map(orderCard).join('') : '<div class="card empty">لا توجد طلبات بعد.<br>اختار خدمة من الأعلى وابدأ.</div>'; bindCards(); });
 }
-function driversView() { window.__backFn = null;
-  destroyMap();
-  shell('السائقين المتاحين', `<div class="card"><div class="hint">السائقين المتصلين حالياً، مرتبين بالأعلى تقييماً. مواقعهم على الخريطة تقريبية (حوالي نص كيلو) لخصوصيتهم.</div></div><div class="map" id="dmap"></div><div id="dlist"><div class="card empty">جاري التحميل...</div></div>`, {back: () => route(), tabs: false});
-  let myLL = null, data = null;
-  const distTxt = ll => { if (!myLL || !ll) return ''; const dx = (ll[0] - myLL[0]) * 96.6 * Math.cos(myLL[1] * Math.PI / 180), dy = (ll[1] - myLL[1]) * 110.6; const k = Math.sqrt(dx * dx + dy * dy); return k < 0.95 ? 'أقل من كيلو منك' : 'يبعد حوالي ' + String(Math.round(k * 10) / 10).replace('.', '٫') + ' كم'; };
-  const draw = () => { const el = document.getElementById('dlist'); if (!el || !data) return;
-    el.innerHTML = data.length ? data.map((d, i) => `<div class="card"><div class="row"><b>${esc(d.name)}</b>${i === 0 && d.avg ? '<span class="pill s-done">الأعلى تقييماً</span>' : ''}</div><div class="hint">${esc(d.vehicle)}${d.avg ? ' · ' + starsH(d.avg) + ' ' + String(d.avg).replace('.', '٫') + ' (' + ar(d.ratings) + ' تقييم)' : ' · لسه مفيش تقييمات'} · ${ar(d.done)} طلب مكتمل${myLL ? ' · ' + distTxt(d.ll) : ''}</div></div>`).join('') : '<div class="card empty">مفيش سائقين متصلين دلوقتي.<br>اطلب عادي وأقرب سائق متاح هيقبل طلبك.</div>';
-    if (window._dms) window._dms.forEach(m => m.remove()); window._dms = [];
-    if (map) { data.forEach(d => { window._dms.push(new maplibregl.Marker({color: '#F5A623'}).setLngLat(d.ll).addTo(map)); }); if (data.length) map.setCenter(data[0].ll); }
+function nearbyBox(mapId) { return `<div class="card"><b>السائقين المتاحين قريب منك</b><div class="hint">في نطاق ٥ كم. المواقع تقريبية لحماية الخصوصية، والتحديث كل ٣٠ ثانية. الظهور مش ضمان قبول الطلب.</div><button class="btn ghost near-loc" type="button">حدد موقعي لعرض السائقين</button><div class="near-status hint">جاري تحديد موقعك...</div></div>${mapId ? `<div class="map big" id="${mapId}"></div>` : ''}<div class="near-list"></div>`; }
+function startNearby(mapId, sharedMap) {
+  let stopped=false,busy=false,loc=null,markers=[],tick=null;
+  const status=document.querySelector('.near-status'),list=document.querySelector('.near-list');
+  const m=sharedMap || (mapId ? mountMap(mapId,()=>{}) : null);
+  const clear=()=>{markers.forEach(x=>x.remove());markers=[];};
+  const setStatus=t=>{if(!stopped&&status)status.textContent=t;};
+  const refresh=async()=>{
+    if(stopped||busy||document.hidden)return;
+    if(!loc || Date.now()-loc.at>90000){clear();if(list)list.innerHTML='';setStatus('حدد موقعك الحالي عشان نعرض السائقين القريبين.');return;}
+    busy=true;
+    try { const r=await api('/drivers/online?lng='+loc.ll[0]+'&lat='+loc.ll[1],null,true);if(stopped)return;clear();
+      setStatus(r.drivers.length ? r.drivers.length+' سائق متاح في نطاق ٥ كم · آخر تحديث '+new Date().toLocaleTimeString('ar-EG',{hour:'2-digit',minute:'2-digit'}) : 'مفيش سائقين متاحين ظاهرين قريب منك دلوقتي. تقدر تعمل طلب عادي.');
+      if(list)list.innerHTML=r.drivers.map(d=>`<div class="card"><div class="row"><b>${esc(d.name)}</b><span>${d.avg ? '★ '+esc(d.avg)+' ('+esc(d.ratings)+')' : 'لسه مفيش تقييم'}</span></div><div class="hint">${esc(d.vehicle)}</div></div>`).join('');
+      if(map && m===map){const groups={};r.drivers.forEach(d=>{const k=d.ll.join(',');(groups[k]||(groups[k]=[])).push(d);});Object.values(groups).forEach(g=>{const el=document.createElement('div');el.className='near-pin';el.textContent=g.length>1?String(g.length):'●';el.setAttribute('aria-label',(g.length>1?g.length+' سائقين قريبين':'سائق قريب')+'، موقع تقريبي');const text='سائق قريب منك';markers.push(new maplibregl.Marker({element:el}).setLngLat(g[0].ll).setPopup(new maplibregl.Popup({offset:20}).setText(text+' · مواقع تقريبية')).addTo(map));});if(mapId)map.easeTo({center:loc.ll,zoom:13});}
+    } catch(e){clear();if(list)list.innerHTML='';setStatus('مش قادرين نحدّث السائقين دلوقتي. جرّب تحديد موقعك تاني.');} finally{busy=false;}
   };
-  mountMap('dmap', () => {});
-  go(api('/drivers/online'), r => { data = r.drivers; draw(); });
-  if (navigator.geolocation) navigator.geolocation.getCurrentPosition(p => { myLL = [p.coords.longitude, p.coords.latitude]; draw(); }, () => {});
+  const locate=()=>{if(!navigator.geolocation)return setStatus('تحديد الموقع مش مدعوم على الجهاز ده.');if(!loc)setStatus('جاري تحديد موقعك...');navigator.geolocation.getCurrentPosition(p=>{if(stopped)return;const ll=[p.coords.longitude,p.coords.latitude];if(ll[0]<31.3||ll[0]>31.7||ll[1]<26.6||ll[1]>26.95){clear();if(list)list.innerHTML='';loc=null;return setStatus('موقعك خارج نطاق طهطا.');}loc={ll,at:p.timestamp||Date.now()};refresh();},()=>{clear();if(list)list.innerHTML='';loc=null;setStatus('اسمح بتحديد موقعك لعرض السائقين القريبين.');},{enableHighAccuracy:true,timeout:12000,maximumAge:15000});};
+  document.querySelectorAll('.near-loc').forEach(b=>b.onclick=locate);locate();tick=setInterval(()=>{if(!document.hidden)locate();},30000);
+  window.nearStop=()=>{stopped=true;clearInterval(tick);clear();};
 }
+function driversView() {shell('السائقين القريبين',nearbyBox('dmap'),{back:()=>route(),tabs:false});startNearby('dmap');}
 // ---------- السعر ----------
-function priceBox(o, side) {
+function estimateBox(o) { return o.estimate && !o.price ? `<div class="card pbox"><b>السعر التقريبي: ${esc(o.estimate)} جنيه</b><div class="hint">تقدير عند إنشاء الطلب، مش سعر متفق عليه. السعر النهائي لازم توافقوا عليه الاتنين.</div></div>` : ''; }
+function priceBox(o, side) { return estimateBox(o) + agreedBox(o, side); }
+function agreedBox(o, side) {
   if (!o.driver || !['accepted', 'picked'].includes(o.status) && !o.price) return o.price ? `<div class="card pbox"><b>السعر المتفق عليه: ${o.price} جنيه</b><div class="hint">الدفع كاش للسائق</div></div>` : '';
   if (o.price) return `<div class="card pbox"><b>السعر المتفق عليه: ${o.price} جنيه</b><div class="hint">الدفع كاش للسائق، التطبيق مش بيتعامل مع فلوس</div></div>`;
   const other = side === 'customer' ? 'السائق' : 'العميل';
@@ -266,7 +276,7 @@ function orderForm(kind) {
    <div class="seg" id="m"><button data-m="from" class="on">نقطة الاستلام</button><button data-m="to">نقطة التوصيل</button></div>
    <button class="btn ghost" id="loc" type="button">حدد موقعي الحالي</button>
    <div class="map big" id="map"></div><div class="hint" id="mh">اضغط على الخريطة لتحديد الموقع (اختياري).</div>
-   <div id="est"></div>
+   <div id="est"></div>${nearbyBox(null)}
    <label>${kind === 'food' ? 'المحل / المطعم (الاستلام من)' : isRide ? 'من (موقعك)' : 'الاستلام من'}</label><input id="from" placeholder="اكتب اسم المكان بالظبط (مثلاً: محطة طهطا)" autocomplete="off"><div id="sg-from"></div><div id="pl-from"></div>
    <label>${isRide ? 'إلى (وجهتك)' : 'التوصيل إلى'}</label><input id="to" placeholder="اكتب اسم المكان بالظبط (مثلاً: مستشفى طهطا)" autocomplete="off"><div id="sg-to"></div><div id="pl-to"></div>
    ${isRide ? '' : `<label>${kind === 'food' ? 'الطلب (إيه المطلوب؟)' : 'وصف الغرض'}</label><textarea id="desc" placeholder="${kind === 'food' ? 'اكتب الأصناف والكميات' : 'مثال: شنطة صغيرة، مستندات...'}"></textarea>`}
@@ -285,7 +295,7 @@ function orderForm(kind) {
   const setMode = md => { mode = md; document.querySelectorAll('#m button').forEach(x => x.classList.toggle('on', x.dataset.m === md)); };
   let estSeq = 0;
   const drawRoute = async () => {
-    const a = draft.fromLL, b = draft.toLL, box = document.getElementById('est');
+    draft.est=null; const a = draft.fromLL, b = draft.toLL, box = document.getElementById('est');
     const clearLine = () => { try { if (map && map.getSource('rt')) { map.removeLayer('rt'); map.removeSource('rt'); } } catch (e) {} };
     if (!a || !b) { clearLine(); if (box) box.innerHTML = PR && PR.on ? '<div class="card pbox"><div class="hint">حدد نقطة الاستلام والتوصيل على الخريطة وهنحسبلك السعر التقريبي.</div></div>' : ''; return; }
     const seq = ++estSeq; let km = null, geo = null, approx = false;
@@ -310,7 +320,7 @@ function orderForm(kind) {
       if (map) map.easeTo({center: ll, zoom: 16}); if (h) h.textContent = 'تم تحديد موقعك. تقدر تحرك النقطة بالضغط على مكان تاني.';
     }, () => { if (h) h.textContent = auto ? 'اضغط على الخريطة لتحديد الموقع (اختياري).' : 'مقدرتش أحدد موقعك. اتأكد إن الموقع شغال وإن التطبيق مسموح له.'; }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000});
   };
-  const m = mountMap('map', ll => pin(mode, [ll.lng, ll.lat]));
+  const m = mountMap('map', ll => pin(mode, [ll.lng, ll.lat])); startNearby(null, map);
   const BB = '31.3,26.6,31.7,26.95';
   const geoSearch = async q => {
     const ctl = () => { const c = new AbortController(); setTimeout(() => c.abort(), 7000); return c.signal; };
@@ -423,9 +433,9 @@ function delBox(o, side) {
 }
 function bindDel(root, after) { root.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.dv + '/delivered', {}), r => { toast(r.status === 'done' ? 'تم تأكيد التوصيل من الطرفين' : 'تم تأكيدك، في انتظار الطرف التاني'); after(); })); }
 function orderView(id) {
-  shell('تفاصيل الطلب', '<div class="card empty">...</div>', {back: () => { tab = 'orders'; ordersView(); }});
+  shell('تفاصيل الطلب', '<div id="odetail"><div class="card empty">...</div></div><div id="ordernear">'+nearbyBox('omap')+'</div>', {back: () => { tab = 'orders'; ordersView(); }});
   const draw = r => {
-    const o = r.order, [lbl, cls] = ST[o.status], el = document.querySelector('.body'); if (!el) return;
+    const o = r.order, [lbl, cls] = ST[o.status], el = document.getElementById('odetail'); if (!el) return;
     const keep = map && document.getElementById('map');
     el.innerHTML = `<div class="card">
      <div class="row"><b>${KIND[o.kind]}</b><span class="pill ${cls}">${lbl}</span></div>
@@ -434,15 +444,17 @@ function orderView(id) {
      ${o.desc ? `<p>${esc(o.desc)}</p>` : ''}
      <div class="hint">رقم الطلب ${esc(o.id)} · ${fmt(o.at)}</div>
      ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${avgTxt(o.driverAvg, o.driverRatings)}${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}${o.driverPhone ? `<br>رقم التواصل: <a href="tel:${esc(o.driverPhone)}" dir="ltr">${esc(o.driverPhone)}</a>` : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
-     ${o.driverLoc ? `<div class="map" id="map"></div><div class="hint">مكان السائق الآن على الخريطة · <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
+     ${o.driverLoc ? `<div class="hint">مكان السائق المخصص لطلبك · <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
     </div>${priceBox(o, 'customer')}${pickBox(o, 'customer')}${delBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: ${starsH(o.rating)}</div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}" class="sb">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' || o.status === 'accepted' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
     if (o.driver && ['accepted', 'picked'].includes(o.status)) { const cb = document.createElement('button'); cb.className = 'btn ghost'; cb.id = 'chat'; chatBtn(cb, id, '💬 شات مع السائق'); cb.onclick = () => chatView(id, () => orderView(id)); const pb = el.querySelector('.card'); pb.insertAdjacentElement('afterend', cb); }
     bindPrice(el, () => window.__refresh && window.__refresh()); bindPick(el, () => window.__refresh && window.__refresh()); bindDel(el, () => window.__refresh && window.__refresh());
     if (keep) { const nw = document.getElementById('map'); if (nw) { nw.replaceWith(keep); try { map.resize(); } catch (e) {} } else { map.remove(); map = null; } }
     document.querySelectorAll('#st [data-s]').forEach(b => b.onclick = () => { hiStars(b); go(api('/orders/' + id + '/rate', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); window.__refresh && window.__refresh(); }); });
-    if (o.driverLoc) { if (!map) mountMap('map', () => {}); if (map) { if (window._dm) window._dm.remove(); window._dm = new maplibregl.Marker({color: '#F5A623'}).setLngLat(o.driverLoc.ll).addTo(map); map.setCenter(o.driverLoc.ll); } }
+    if (window._dm) { window._dm.remove(); window._dm=null; }
+    if (o.driverLoc && map) window._dm=new maplibregl.Marker({color:'#2F6FE4'}).setLngLat(o.driverLoc.ll).setPopup(new maplibregl.Popup().setText('سائق طلبك')).addTo(map);
     const cx = document.getElementById('cx'); if (cx) cx.onclick = () => go(api('/orders/' + id + '/cancel', {}), () => orderView(id));
   };
+  startNearby('omap');
   const poll = quietPoll(() => api('/orders/' + id, null, true), draw);
   window.__refresh = poll; poll(); timer = setInterval(poll, 10000);
 }
@@ -497,10 +509,10 @@ function meView() {
 }
 function hiStars(b) { const n = +b.dataset.s; b.parentNode.querySelectorAll('.sb').forEach(x => x.classList.toggle('on', +x.dataset.s <= n)); }
 function watchBg(on) { try { if (window.AndroidBridge && AndroidBridge.watch) AndroidBridge.watch(on ? S.token : ''); } catch (e) {} }
-function logout() { watchBg(false); custSynced = false; S = {token: '', user: null}; save(); authView(); }
+function logout() { if(S.user&&S.user.role==='driver'){api('/driver/visibility',{consent:nearConsent,online:false}).catch(()=>{});stopGps();presenceLoaded=false;} watchBg(false); custSynced = false; S = {token: '', user: null}; save(); authView(); }
 
-let online = false, bgSynced = false, onlineInit = false;
-function driverView() { window.__backFn = null; if (!onlineInit) { onlineInit = true; try { online = localStorage.getItem('mashaweer.online') !== '0'; } catch (e) { online = true; } if (online) startGps(); } if (!bgSynced) { bgSynced = true; watchBg(online); }
+let online = false, bgSynced = false, onlineInit = false, nearConsent = false, presenceLoaded = false, gpsBeat = null, gpsLast = null;
+function driverView() { if (!presenceLoaded) { presenceLoaded=true; api('/driver/visibility').then(r=>{nearConsent=r.consent;syncVisibility();}).catch(()=>{presenceLoaded=false;}); } window.__backFn = null; if (!onlineInit) { onlineInit = true; try { online = localStorage.getItem('mashaweer.online') !== '0'; } catch (e) { online = true; } if (online) startGps(); } if (!bgSynced) { bgSynced = true; watchBg(online); }
   shell('وضع السائق', '<div id="dv"></div>', {dark: true, tabs: false});
   const draw = d => {
     const el = document.getElementById('dv'); if (!el) return;
@@ -508,13 +520,13 @@ function driverView() { window.__backFn = null; if (!onlineInit) { onlineInit = 
     el.innerHTML = `<div class="sw"><span class="dot ${online ? '' : 'off'}"></span>${online ? 'متصل الآن' : 'غير متصل'}</div>
      <div class="power ${online ? '' : 'off'}" id="pw"><div>${I.car}</div></div>
      <p style="text-align:center">${online ? (open.length || d.mine.length ? '' : 'في انتظار طلبات جديدة...') : 'اضغط للاتصال واستقبال الطلبات'}</p>
-     <div class="dash"><div class="dc1"><span>إجمالي الأرباح (الأسعار المتفق عليها)</span><b><span class="cnt" data-n="${d.earnings || 0}">${ar(d.earnings || 0)}</span> <small>جنيه</small></b></div><div class="dc2" data-h="done" role="button"><span>✔ مكتملة</span><b class="cnt" data-n="${d.done}">${ar(d.done)}</b></div><div class="dc3" data-h="active" role="button"><span>⏳ جارية</span><b class="cnt" data-n="${d.mine.length}">${ar(d.mine.length)}</b></div><div class="dc4" data-h="cancelled" role="button"><span>✖ ملغية</span><b class="cnt" data-n="${(d.cancelled || 0) + (d.returned || 0)}">${ar((d.cancelled || 0) + (d.returned || 0))}</b></div><div class="dc5"><span>تقييمك</span><b>${d.rating ? ar(d.rating) : '-'}</b>${d.rating ? starsH(d.rating) : ''}${d.ratings ? '<small>(' + ar(d.ratings) + ' تقييم)</small>' : ''}</div></div>
+<div class="dash"><div class="dc1"><span>إجمالي الأرباح (الأسعار المتفق عليها)</span><b><span class="cnt" data-n="${d.earnings || 0}">${ar(d.earnings || 0)}</span> <small>جنيه</small></b></div><div class="dc2" data-h="done" role="button"><span>✔ مكتملة</span><b class="cnt" data-n="${d.done}">${ar(d.done)}</b></div><div class="dc3" data-h="active" role="button"><span>⏳ جارية</span><b class="cnt" data-n="${d.mine.length}">${ar(d.mine.length)}</b></div><div class="dc4" data-h="cancelled" role="button"><span>✖ ملغية</span><b class="cnt" data-n="${(d.cancelled || 0) + (d.returned || 0)}">${ar((d.cancelled || 0) + (d.returned || 0))}</b></div><div class="dc5"><span>تقييمك</span><b>${d.rating ? ar(d.rating) : '-'}</b>${d.rating ? starsH(d.rating) : ''}${d.ratings ? '<small>(' + ar(d.ratings) + ' تقييم)</small>' : ''}</div></div>
      ${d.commission ? `<div class="card pbox" style="${d.commission.locked ? 'border:2px solid #b3262c' : d.commission.warn ? 'border:2px solid #F5A623' : ''}"><b>عمولة التطبيق (${ar(d.commission.rate)}٪ من السعر المتفق عليه)</b><div class="hint">المستحق عليك الآن: <b>${ar(d.commission.balance)} جنيه</b>${d.commission.paid ? ' · اتسدد قبل كده: ' + ar(d.commission.paid) + ' جنيه' : ''}</div><div class="hint">الدفع للعميل كاش ليك. ${d.commission.payTo ? 'العمولة بتتسدد لصاحب التطبيق أسبوعياً على: <b dir="ltr">' + esc(d.commission.payTo) + '</b>' : 'العمولة بتتسدد لصاحب التطبيق أسبوعياً بفودافون كاش أو إنستاباي (تواصل معاه من "تواصل معنا").'} لو المستحق وصل ${ar(d.commission.limit)} جنيه بيتوقف قبول الطلبات الجديدة لحد السداد.</div>${d.commission.locked ? '<div class="hint" style="color:#b3262c"><b>قبول الطلبات الجديدة متوقف لحد ما تسدد العمولة.</b></div>' : ''}</div>` : ''}
      ${d.mine.map(o => `<div class="card dc" data-oid="${o.id}"><b>${KIND[o.kind]}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}<div class="hint">العميل: ${esc(o.customer)} · <a href="tel:${esc(o.customerPhone)}">${esc(o.customerPhone)}</a>${avgTxt(o.custAvg, o.custRatings)}</div>
        ${priceBox(o, 'driver')}${pickBox(o, 'driver')}${delBox(o, 'driver')}${o.status === 'accepted' ? `<button class="btn ghost" data-rt="${o.id}">ارجاع الطلب</button>` : ''}</div>`).join('')}
      ${(d.toRate || []).map(o => `<div class="card" style="text-align:center"><b>قيّم العميل ${esc(o.customer)}</b><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="stars">${[1, 2, 3, 4, 5].map(n => `<button data-rc="${o.id}" data-s="${n}" class="sb">★</button>`).join('')}</div></div>`).join('')}
-     ${open.map(o => o.busy ? `<div class="card dc" style="opacity:.7"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="hint" style="color:#b3262c"><b>مشغول: حاليا باتفاق مع سائق آخر</b></div></div>` : `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${o.needsDriver ? '<div class="hint" style="color:#0a7f3f"><b>حاليا العميل يحتاج الى سائق</b></div>' : ''}${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}${o.custAvg ? `<div class="hint">تقييم العميل: ${starsH(o.custAvg)} ${String(o.custAvg).replace('.', '٫')}${o.custRatings ? ' (' + ar(o.custRatings) + ' تقييم)' : ''}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}`;
-    document.getElementById('pw').onclick = () => { online = !online; try { localStorage.setItem('mashaweer.online', online ? '1' : '0'); } catch (e) {} if (online) startGps(); else stopGps(); watchBg(online); refresh(); };
+     ${open.map(o => o.busy ? `<div class="card dc" style="opacity:.7"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div><div class="hint" style="color:#b3262c"><b>مشغول: حاليا باتفاق مع سائق آخر</b></div></div>` : `<div class="card dc"><div class="row"><b>${KIND[o.kind]}</b><span class="hint">${fmt(o.at)}</span></div><div class="hint">${esc(o.from) || 'نقطة'} ← ${esc(o.to) || 'نقطة'}</div>${estimateBox(o)}${o.needsDriver ? '<div class="hint" style="color:#0a7f3f"><b>حاليا العميل يحتاج الى سائق</b></div>' : ''}${o.desc ? `<div class="hint">${esc(o.desc)}</div>` : ''}${o.custAvg ? `<div class="hint">تقييم العميل: ${starsH(o.custAvg)} ${String(o.custAvg).replace('.', '٫')}${o.custRatings ? ' (' + ar(o.custRatings) + ' تقييم)' : ''}</div>` : ''}<button class="btn" data-a="${o.id}">قبول الطلب</button></div>`).join('')}`;
+    document.getElementById('pw').onclick = () => { online = !online; try { localStorage.setItem('mashaweer.online', online ? '1' : '0'); } catch (e) {} if (online) startGps(); else stopGps(); watchBg(online); syncVisibility(); refresh(); };
     el.querySelectorAll('[data-h]').forEach(c => c.onclick = () => historyView(c.dataset.h, ({done: 'الطلبات المكتملة', active: 'الطلبات الجارية', cancelled: 'الطلبات الملغية'})[c.dataset.h]));
     if (!el.dataset.anim) { el.dataset.anim = 1; el.querySelectorAll('.cnt').forEach(countUp); }
     bindPrice(el, refresh); bindPick(el, refresh); bindDel(el, refresh);
@@ -526,12 +538,15 @@ function driverView() { window.__backFn = null; if (!onlineInit) { onlineInit = 
   const refresh = quietPoll(() => api('/driver/orders', null, true), draw);
   window.__refresh = refresh; refresh(); timer = setInterval(() => { if (!document.hidden) refresh(); }, 15000);
 }
+function syncVisibility() { if(S.token && S.user && S.user.role==='driver') return api('/driver/visibility',{consent:nearConsent,online:online}).catch(()=>{}); }
 function startGps() {
   if (!navigator.geolocation) return toast('الجهاز لا يدعم تحديد الموقع');
-  let last = 0;
-  watchId = navigator.geolocation.watchPosition(p => { if (Date.now() - last < 8000) return; last = Date.now(); api('/driver/location', {lng: p.coords.longitude, lat: p.coords.latitude}).catch(() => {}); }, () => toast('فعّل الموقع (GPS) عشان العملاء يشوفوك'), {enableHighAccuracy: true});
+  if (watchId != null) navigator.geolocation.clearWatch(watchId); if(gpsBeat)clearInterval(gpsBeat);
+  const send=()=>{if(!online||!gpsLast||Date.now()-gpsLast.at>90000)return;api('/driver/location',{lng:gpsLast.ll[0],lat:gpsLast.ll[1]}).catch(()=>{});};
+  let last=0;watchId=navigator.geolocation.watchPosition(p=>{gpsLast={ll:[p.coords.longitude,p.coords.latitude],at:p.timestamp||Date.now()};if(Date.now()-last<8000)return;last=Date.now();send();},()=>toast('فعّل الموقع (GPS) عشان العملاء يشوفوك'),{enableHighAccuracy:true,maximumAge:15000});
+  gpsBeat=setInterval(()=>{if(!document.hidden && online)navigator.geolocation.getCurrentPosition(p=>{gpsLast={ll:[p.coords.longitude,p.coords.latitude],at:p.timestamp||Date.now()};send();},()=>{}, {enableHighAccuracy:true,timeout:12000,maximumAge:15000});},30000);
 }
-function stopGps() { if (watchId != null) navigator.geolocation.clearWatch(watchId); watchId = null; }
+function stopGps() { if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;if(gpsBeat)clearInterval(gpsBeat);gpsBeat=null; }
 
 const EYE = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6b7a90" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>';
 const EYE_OFF = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#6b7a90" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17.9 17.9A10.9 10.9 0 0 1 12 20C5 20 1 12 1 12a18.5 18.5 0 0 1 5.1-5.9M9.9 4.2A9.1 9.1 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.2 3.2M1 1l22 22"/></svg>';
@@ -615,7 +630,7 @@ how: `<h3>إزاي تستخدم مشاوير</h3>
 privacy: `<h3>سياسة الخصوصية</h3><p class="hint">النسخة ${TERMS_V}</p>
 <p>مشاوير تطبيق في طهطا، صاحبه شريف أشرف. دي بياناتك وإحنا بنستخدمها بس لتشغيل التطبيق.</p>
 <p><b>اللي بنخزنه:</b></p><ul><li>الاسم ورقم الموبايل والبريد الإلكتروني.</li><li>كلمة السر بتتخزن مشفرة ومش بنقدر نشوفها.</li><li>طلباتك: العناوين أو النقط على الخريطة، الوصف، السعر المتفق عليه، الحالة، والتقييمات.</li><li>الأماكن اللي بتحفظها في حسابك، والمشاكل اللي بتبلّغ عنها.</li><li>رسائل الشات بين العميل والسائق، والحظر والبلاغات.</li><li>لو سائق: نوع المركبة، رقم التواصل اللي بتحدده، ومكانك الحالي طول ما إنت متصل (آخر مكان بس، بدون سجل تتبع).</li><li>لو سائق: عمولة التطبيق المستحقة والمسددة.</li><li>موافقتك على الشروط ونسختها ووقتها.</li></ul>
-<p><b>مين بيشوف بياناتك:</b></p><ul><li>السائق اللي يقبل طلبك بيشوف اسمك ورقمك وتفاصيل الطلب.</li><li>العميل اللي طلبه اتقبل بيشوف اسم السائق ورقم التواصل بتاعه ومكانه الحالي وتقييمه.</li><li>الطرفين بيشوفوا رسائل الشات بينهم.</li><li>صاحب التطبيق (شريف أشرف) بيقدر يشوف قائمة السائقين: الاسم ورقم التواصل والبريد ونوع المركبة وعدد الطلبات المكتملة والأرباح والعمولة.</li><li>صاحب التطبيق بيقدر يشوف قائمة كل الحسابات (عملاء وسائقين): الاسم والبريد ورقم الموبايل.</li><li>النظام بيراجع رسائل الشات والبلاغات والطلبات عشان الأمان ومنع الإساءة والاحتيال.</li><li>مش بنبيع بياناتك ولا بنعرض إعلانات.</li></ul>
+<p><b>مين بيشوف بياناتك:</b></p><ul><li>السائق اللي يقبل طلبك بيشوف اسمك ورقمك وتفاصيل الطلب.</li><li>العميل اللي طلبه اتقبل بيشوف اسم السائق ورقم التواصل بتاعه ومكانه الحالي وتقييمه.</li><li>الطرفين بيشوفوا رسائل الشات بينهم.</li><li>صاحب التطبيق (شريف أشرف) بيقدر يشوف قائمة السائقين: الاسم ورقم التواصل والبريد ونوع المركبة وعدد الطلبات المكتملة والأرباح والعمولة.</li><li>صاحب التطبيق بيقدر يشوف قائمة كل الحسابات (عملاء وسائقين): الاسم والبريد ورقم الموبايل.</li><li>النظام بيراجع رسائل الشات والبلاغات والطلبات عشان الأمان ومنع الإساءة والاحتيال.</li><li>السائق وهو متصل، العملاء القريبين في نطاق ٥ كم يقدروا يشوفوا اسمه الأول ونوع مركبته وتقييمه وموقعه التقريبي (حوالي ٥٠٠ متر)، وهو متصل ومش في طلب. السائق يختفي لما يختار غير متصل.</li><li>مش بنبيع بياناتك ولا بنعرض إعلانات.</li></ul>
 <p><b>خدمات خارجية:</b> الخريطة وأسماء الأماكن بتيجي من خدمات خرائط خارجية، وهي بتستقبل طلبات تحميل الخريطة والمواقع من جهازك. كود التحقق بيتبعت على بريدك عن طريق خدمة بريد. الخادم والتخزين على خدمات استضافة سحابية مجانية.</p>
 <p><b>حذف بياناتك:</b> تقدر تحذف حسابك من القائمة (حذف حسابي). بنمسح اسمك ورقمك وبريدك وكلمة سرك ومحادثاتك وعناوين طلباتك، ويفضل سجل الطلبات والعمولة بدون بيانات شخصية. مينفعش الحذف وعندك طلب شغال أو عمولة مستحقة.</p>
 <p><b>تواصل:</b> mashaweer.project@gmail.com</p>`,
