@@ -102,7 +102,7 @@ function quietPoll(fetcher, draw) {
       if (fails >= 5 && !document.getElementById('weak')) { const b = document.querySelector('.body'); if (b) { const d = document.createElement('div'); d.id = 'weak'; d.className = 'hint'; d.style.cssText = 'text-align:center;color:#8a5a00'; d.textContent = 'النت تعبان شوية، بنحاول تاني لوحدنا'; b.prepend(d); } } })
       .finally(() => { busy = false; }); };
 }
-function destroyMap() { if (window.nearStop) { window.nearStop(); window.nearStop = null; }  if (map) { map.remove(); map = null; } if (timer) { clearInterval(timer); timer = null; } window.__refresh = null; }
+function destroyMap() { if (window.nearStop) { window.nearStop(); window.nearStop = null; }  if (map) { map.remove(); map = null; } if (timer) { clearInterval(timer); timer = null; } if(window.fastStop){window.fastStop();window.fastStop=null;}window.__refresh = null; }
 const SIGN = n => `<div class="logo-top">${LOGO(90)}</div>`;
 
 function splash() { window.__backFn = null;
@@ -432,6 +432,11 @@ function delBox(o, side) {
   return `<div class="card pbox"><b>تأكيد التوصيل</b><div class="hint">التوصيل يتم لما العميل والسائق يأكدوا الاتنين، وبعدها كل طرف يقيّم التاني.</div><div class="hint">أنت: ${mine ? '✓ أكدت' : 'لسه'} · ${otherN}: ${ot ? '✓ أكد' : 'لسه'}</div>${mine ? '' : `<button class="btn or" data-dv="${o.id}">${side === 'customer' ? 'تم الاستلام' : 'تم التوصيل'}</button>`}</div>`;
 }
 function bindDel(root, after) { root.querySelectorAll('[data-dv]').forEach(b => b.onclick = () => go(api('/orders/' + b.dataset.dv + '/delivered', {}), r => { toast(r.status === 'done' ? 'تم تأكيد التوصيل من الطرفين' : 'تم تأكيدك، في انتظار الطرف التاني'); after(); })); }
+function moveDriverMarker(loc) {
+  if(loc && loc.at && Date.now()-Date.parse(loc.at)>15000)loc=null;
+  if(loc && map){if(!window._dm||window._dmMap!==map){window._dm=new maplibregl.Marker({color:'#2F6FE4'}).setLngLat(loc.ll).setPopup(new maplibregl.Popup().setText('سائق طلبك')).addTo(map);window._dmMap=map;}else{const marker=window._dm,m=map,a=marker.getLngLat(),b=loc.ll,t0=performance.now();const move=t=>{if(map!==m||window._dm!==marker)return;const k=Math.min(1,(t-t0)/700);marker.setLngLat([a.lng+(b[0]-a.lng)*k,a.lat+(b[1]-a.lat)*k]);if(k<1)requestAnimationFrame(move);};requestAnimationFrame(move);}}
+  else if(window._dm){window._dm.remove();window._dm=null;window._dmMap=null;}
+}
 function orderView(id) {
   shell('تفاصيل الطلب', '<div id="odetail"><div class="card empty">...</div></div><div id="ordernear">'+nearbyBox('omap')+'</div>', {back: () => { tab = 'orders'; ordersView(); }});
   const draw = r => {
@@ -444,22 +449,21 @@ function orderView(id) {
      ${o.desc ? `<p>${esc(o.desc)}</p>` : ''}
      <div class="hint">رقم الطلب ${esc(o.id)} · ${fmt(o.at)}</div>
      ${o.driver ? `<p>السائق: <b>${esc(o.driver)}</b>${avgTxt(o.driverAvg, o.driverRatings)}${o.driverVehicle ? ' · ' + esc(o.driverVehicle) : ''}${o.driverPhone ? `<br>رقم التواصل: <a href="tel:${esc(o.driverPhone)}" dir="ltr">${esc(o.driverPhone)}</a>` : ''}</p>` : o.status === 'new' ? '<p class="hint">في انتظار قبول سائق...</p>' : ''}
-     ${o.driverLoc ? `<div class="hint">موقع السائق بيتحدث كل ١٠ ثواني حسب GPS والنت، مش بث لحظي مستمر · <button type="button" class="btn ghost" id="show-driver">موقع السائق على الخريطة</button> <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
+     ${o.driverLoc ? `<div class="hint">موقع السائق بيتحدث حوالي كل ثانيتين والتطبيق مفتوح، حسب GPS والنت. لو آخر موقع قديم بنخفيه لحد ما يتحدث · <button type="button" class="btn ghost" id="show-driver">موقع السائق على الخريطة</button> <a href="${mapsLink(o.driverLoc.ll)}">افتح في الخرائط</a></div>` : ''}
     </div>${priceBox(o, 'customer')}${pickBox(o, 'customer')}${delBox(o, 'customer')}${o.status === 'done' && o.driver ? (o.rating ? `<div class="card" style="text-align:center">تقييمك للسائق: ${starsH(o.rating)}</div>` : `<div class="card" style="text-align:center"><b>قيّم السائق</b><div class="stars" id="st">${[1, 2, 3, 4, 5].map(n => `<button data-s="${n}" class="sb">★</button>`).join('')}</div></div>`) : ''}${o.status === 'new' || o.status === 'accepted' ? '<button class="btn red" id="cx">إلغاء الطلب</button>' : ''}`;
     if (o.driver && ['accepted', 'picked'].includes(o.status)) { const cb = document.createElement('button'); cb.className = 'btn ghost'; cb.id = 'chat'; chatBtn(cb, id, '💬 شات مع السائق'); cb.onclick = () => chatView(id, () => orderView(id)); const pb = el.querySelector('.card'); pb.insertAdjacentElement('afterend', cb); }
     bindPrice(el, () => window.__refresh && window.__refresh()); bindPick(el, () => window.__refresh && window.__refresh()); bindDel(el, () => window.__refresh && window.__refresh());
     if (keep) { const nw = document.getElementById('map'); if (nw) { nw.replaceWith(keep); try { map.resize(); } catch (e) {} } else { map.remove(); map = null; } }
     document.querySelectorAll('#st [data-s]').forEach(b => b.onclick = () => { hiStars(b); go(api('/orders/' + id + '/rate', {stars: +b.dataset.s}), () => { toast('شكراً على تقييمك'); window.__refresh && window.__refresh(); }); });
-    if (o.driverLoc && map) {
-      if (!window._dm || window._dmMap!==map) { window._dm=new maplibregl.Marker({color:'#2F6FE4'}).setLngLat(o.driverLoc.ll).setPopup(new maplibregl.Popup().setText('سائق طلبك')).addTo(map);window._dmMap=map; }
-      else { const marker=window._dm,m=map,a=marker.getLngLat(),b=o.driverLoc.ll,t0=performance.now();const move=t=>{if(map!==m||window._dm!==marker)return;const k=Math.min(1,(t-t0)/1200);marker.setLngLat([a.lng+(b[0]-a.lng)*k,a.lat+(b[1]-a.lat)*k]);if(k<1)requestAnimationFrame(move);};requestAnimationFrame(move); }
-    } else if(window._dm) {window._dm.remove();window._dm=null;window._dmMap=null;}
+    moveDriverMarker(o.driverLoc);
     const showDriver=document.getElementById('show-driver');if(showDriver)showDriver.onclick=()=>{const el=document.getElementById('omap');if(el)el.scrollIntoView({block:'center',behavior:'smooth'});if(map){const bb=new maplibregl.LngLatBounds(o.driverLoc.ll,o.driverLoc.ll);if(map.__customerLL)bb.extend(map.__customerLL);map.fitBounds(bb,{padding:65,maxZoom:15});}if(window._dm)window._dm.togglePopup();};
     const cx = document.getElementById('cx'); if (cx) cx.onclick = () => go(api('/orders/' + id + '/cancel', {}), () => orderView(id));
   };
   startNearby('omap');
   const poll = quietPoll(() => api('/orders/' + id, null, true), draw);
-  window.__refresh = poll; poll(); timer = setInterval(poll, 10000);
+  window.__refresh = poll; poll(); timer = setInterval(()=>{if(!document.hidden)poll();}, 10000);
+  let fastBusy=false,fastDead=false,fastDelay=2000,fastTimer;
+  const fast=async()=>{if(fastDead)return;if(document.hidden){fastTimer=setTimeout(fast,2000);return;}if(!fastBusy){fastBusy=true;try{const r=await api('/orders/'+id+'/location',null,true);if(!fastDead){moveDriverMarker(r.driverLoc);fastDelay=r.active?2000:10000;}}catch(e){fastDelay=Math.min(30000,fastDelay*2);}finally{fastBusy=false;}}if(!fastDead)fastTimer=setTimeout(fast,fastDelay);};fastTimer=setTimeout(fast,2000);window.fastStop=()=>{fastDead=true;clearTimeout(fastTimer);};
 }
 const SEEN_K = 'mashaweer.chatseen'; let seenM = {}; try { seenM = JSON.parse(localStorage.getItem(SEEN_K) || '{}'); } catch (e) {}
 const unreadN = {};
@@ -514,11 +518,12 @@ function hiStars(b) { const n = +b.dataset.s; b.parentNode.querySelectorAll('.sb
 function watchBg(on) { try { if (window.AndroidBridge && AndroidBridge.watch) AndroidBridge.watch(on ? S.token : ''); } catch (e) {} }
 function logout() { if(S.user&&S.user.role==='driver'){api('/driver/visibility',{consent:nearConsent,online:false}).catch(()=>{});stopGps();presenceLoaded=false;} watchBg(false); custSynced = false; S = {token: '', user: null}; save(); authView(); }
 
-let online = false, bgSynced = false, onlineInit = false, nearConsent = false, presenceLoaded = false, gpsBeat = null, gpsLast = null;
+let online = false, bgSynced = false, onlineInit = false, nearConsent = false, presenceLoaded = false, gpsBeat = null, gpsLast = null, driverActive = false;
 function driverView() { if (!presenceLoaded) { presenceLoaded=true; api('/driver/visibility').then(r=>{nearConsent=r.consent;syncVisibility();}).catch(()=>{presenceLoaded=false;}); } window.__backFn = null; if (!onlineInit) { onlineInit = true; try { online = localStorage.getItem('mashaweer.online') !== '0'; } catch (e) { online = true; } if (online) startGps(); } if (!bgSynced) { bgSynced = true; watchBg(online); }
   shell('وضع السائق', '<div id="dv"></div>', {dark: true, tabs: false});
   const draw = d => {
     const el = document.getElementById('dv'); if (!el) return;
+    driverActive=d.mine.some(o=>['accepted','picked'].includes(o.status));
     const open = online ? d.open : [];
     el.innerHTML = `<div class="sw"><span class="dot ${online ? '' : 'off'}"></span>${online ? 'متصل الآن' : 'غير متصل'}</div>
      <div class="card hint" id="online-notice">وأنت متصل، موقعك التقريبي بيظهر للعملاء القريبين. لما تختار غير متصل، بتختفي عندهم مع التحديث الجاي (خلال حوالي ٣٠ ثانية لو النت شغال). موقعك الدقيق ورقمك بيظهروا بس للعميل اللي قبلت طلبه وأثناء الطلب.</div>
@@ -557,9 +562,10 @@ function syncVisibility() { if(S.token && S.user && S.user.role==='driver') retu
 function startGps() {
   if (!navigator.geolocation) return toast('الجهاز لا يدعم تحديد الموقع');
   if (watchId != null) navigator.geolocation.clearWatch(watchId); if(gpsBeat)clearInterval(gpsBeat);
-  const send=()=>{if(!online||!gpsLast||Date.now()-gpsLast.at>90000)return;api('/driver/location',{lng:gpsLast.ll[0],lat:gpsLast.ll[1]}).catch(()=>{});};
-  let last=0;watchId=navigator.geolocation.watchPosition(p=>{gpsLast={ll:[p.coords.longitude,p.coords.latitude],at:p.timestamp||Date.now()};if(Date.now()-last<8000)return;last=Date.now();send();},()=>toast('فعّل الموقع (GPS) عشان العملاء يشوفوك'),{enableHighAccuracy:true,maximumAge:15000});
-  gpsBeat=setInterval(()=>{if(!document.hidden && online)navigator.geolocation.getCurrentPosition(p=>{gpsLast={ll:[p.coords.longitude,p.coords.latitude],at:p.timestamp||Date.now()};send();},()=>{}, {enableHighAccuracy:true,timeout:12000,maximumAge:15000});},30000);
+  let lastSend=0,sending=false,sendBackoff=0;
+  const send=()=>{const gap=Math.max(driverActive?2000:8000,sendBackoff);if(sending||Date.now()-lastSend<gap||!online||!gpsLast||Date.now()-gpsLast.at>15000)return;lastSend=Date.now();sending=true;api('/driver/location',{lng:gpsLast.ll[0],lat:gpsLast.ll[1]}).then(()=>{sendBackoff=0;}).catch(()=>{sendBackoff=Math.min(30000,sendBackoff?sendBackoff*2:4000);}).finally(()=>{sending=false;});};
+  watchId=navigator.geolocation.watchPosition(p=>{gpsLast={ll:[p.coords.longitude,p.coords.latitude],at:p.timestamp||Date.now()};send();},()=>toast('فعّل الموقع (GPS) عشان العملاء يشوفوك'),{enableHighAccuracy:true,maximumAge:1000});
+  gpsBeat=setInterval(()=>{if(!document.hidden && online && (driverActive || Date.now()-lastSend>=30000))navigator.geolocation.getCurrentPosition(p=>{gpsLast={ll:[p.coords.longitude,p.coords.latitude],at:p.timestamp||Date.now()};send();},()=>{}, {enableHighAccuracy:true,timeout:5000,maximumAge:1000});},2000);
 }
 function stopGps() { if(watchId!=null)navigator.geolocation.clearWatch(watchId);watchId=null;if(gpsBeat)clearInterval(gpsBeat);gpsBeat=null; }
 
