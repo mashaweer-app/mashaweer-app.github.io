@@ -1,1 +1,1 @@
-window.MASHAWEER={API:"https://mashaweer-api-v3.mashaweer-project.workers.dev",API2:"https://mashaweer-api-v3.mashaweer-project.workers.dev",GOOGLE_CLIENT_ID:"839978033772-gifmqckk0b97g647lvsuvnmq1pl430j3.apps.googleusercontent.com",VERSION:"1.13.2",CODE:17,WEB:"202611301610"};
+window.MASHAWEER={API:"https://mashaweer-api-v3.mashaweer-project.workers.dev",API2:"https://mashaweer-api-v3.mashaweer-project.workers.dev",GOOGLE_CLIENT_ID:"839978033772-gifmqckk0b97g647lvsuvnmq1pl430j3.apps.googleusercontent.com",VERSION:"1.13.2",CODE:17,WEB:"202611301700"};

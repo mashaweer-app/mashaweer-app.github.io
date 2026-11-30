@@ -267,8 +267,8 @@ function orderForm(kind) {
    <button class="btn ghost" id="loc" type="button">حدد موقعي الحالي</button>
    <div class="map big" id="map"></div><div class="hint" id="mh">اضغط على الخريطة لتحديد الموقع (اختياري).</div>
    <div id="est"></div>
-   <label>${kind === 'food' ? 'المحل / المطعم (الاستلام من)' : isRide ? 'من (موقعك)' : 'الاستلام من'}</label><input id="from" placeholder="اكتب العنوان أو اسم المكان"><div id="pl-from"></div>
-   <label>${isRide ? 'إلى (وجهتك)' : 'التوصيل إلى'}</label><input id="to" placeholder="اكتب العنوان أو اسم المكان"><div id="pl-to"></div>
+   <label>${kind === 'food' ? 'المحل / المطعم (الاستلام من)' : isRide ? 'من (موقعك)' : 'الاستلام من'}</label><input id="from" placeholder="اكتب اسم المكان بالظبط (مثلاً: محطة طهطا)" autocomplete="off"><div id="sg-from"></div><div id="pl-from"></div>
+   <label>${isRide ? 'إلى (وجهتك)' : 'التوصيل إلى'}</label><input id="to" placeholder="اكتب اسم المكان بالظبط (مثلاً: مستشفى طهطا)" autocomplete="off"><div id="sg-to"></div><div id="pl-to"></div>
    ${isRide ? '' : `<label>${kind === 'food' ? 'الطلب (إيه المطلوب؟)' : 'وصف الغرض'}</label><textarea id="desc" placeholder="${kind === 'food' ? 'اكتب الأصناف والكميات' : 'مثال: شنطة صغيرة، مستندات...'}"></textarea>`}
    <div class="hint">الدفع كاش للسائق، والسعر يتفق عليه معه. رقمك (${esc(S.user.phone || '')}) هيظهر للسائق بعد ما يقبل الطلب.</div>
   </div>
@@ -311,6 +311,33 @@ function orderForm(kind) {
     }, () => { if (h) h.textContent = auto ? 'اضغط على الخريطة لتحديد الموقع (اختياري).' : 'مقدرتش أحدد موقعك. اتأكد إن الموقع شغال وإن التطبيق مسموح له.'; }, {enableHighAccuracy: true, timeout: 12000, maximumAge: 30000});
   };
   const m = mountMap('map', ll => pin(mode, [ll.lng, ll.lat]));
+  const BB = '31.3,26.6,31.7,26.95';
+  const geoSearch = async q => {
+    const ctl = () => { const c = new AbortController(); setTimeout(() => c.abort(), 7000); return c.signal; };
+    try { const r = await (await fetch('https://photon.komoot.io/api/?limit=5&bbox=' + BB + '&lat=26.769&lon=31.502&q=' + encodeURIComponent(q), {signal: ctl()})).json();
+      const l = (r.features || []).map(f => { const x = f.properties || {}; return {name: x.name || x.street || '', sub: [x.street && x.name ? x.street : '', x.city || x.county || x.district || ''].filter(Boolean).join('، '), ll: f.geometry.coordinates}; }).filter(x => x.name && x.ll[0] > 31.3 && x.ll[0] < 31.7 && x.ll[1] > 26.6 && x.ll[1] < 26.95);
+      if (l.length) return l; } catch (e) {}
+    try { const r = await (await fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&bounded=1&accept-language=ar&viewbox=31.3,26.95,31.7,26.6&q=' + encodeURIComponent(q), {signal: ctl()})).json();
+      return r.map(x => ({name: x.name || x.display_name.split(',')[0], sub: x.display_name.split(',').slice(1, 3).join('،').trim(), ll: [+x.lon, +x.lat]})); } catch (e) {}
+    return null;
+  };
+  const bindSearch = f => {
+    const inp = document.getElementById(f), host = document.getElementById('sg-' + f); let tm = null, seq = 0;
+    const run = async () => {
+      const q = inp.value.trim(); if (q.length < 3) { host.innerHTML = ''; return; }
+      const my = ++seq; host.innerHTML = '<div class="hint">بدوّر على المكان...</div>';
+      const res = await geoSearch(q); if (my !== seq) return;
+      if (res === null) { host.innerHTML = '<div class="hint">مقدرتش أدوّر دلوقتي. حدد المكان على الخريطة.</div>'; return; }
+      if (!res.length) { host.innerHTML = '<div class="hint">ملقيتش المكان ده في طهطا. جرّب اسم تاني أو حدده على الخريطة.</div>'; return; }
+      const choose = (x, byUser) => { pin(f, x.ll); setMode(f); if (map && !(draft.fromLL && draft.toLL)) map.easeTo({center: x.ll, zoom: 16}); if (byUser) inp.value = x.name; };
+      choose(res[0], false);
+      host.innerHTML = '<div class="hint">اتحدد على الخريطة: <b>' + esc(res[0].name) + (res[0].sub ? ' (' + esc(res[0].sub) + ')' : '') + '</b>. لو مش ده، اختار:</div>' + res.map((x, i) => '<button class="chip" type="button" data-sg="' + i + '">' + esc(x.name) + (x.sub ? ' - ' + esc(x.sub) : '') + '</button>').join(' ');
+      host.querySelectorAll('[data-sg]').forEach(b => b.onclick = () => { const x = res[+b.dataset.sg]; choose(x, true); host.innerHTML = '<div class="hint">اتحدد على الخريطة: <b>' + esc(x.name) + '</b></div>'; });
+    };
+    inp.addEventListener('input', () => { clearTimeout(tm); tm = setTimeout(run, 900); });
+    inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); clearTimeout(tm); run(); inp.blur(); } });
+  };
+  bindSearch('from'); bindSearch('to');
   document.getElementById('loc').onclick = () => locate(false);
   fetch('https://mashaweer-app.github.io/pricing.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(r => { PR = r; drawRoute(); }).catch(() => {}); drawRoute();
   window.setTimeout(() => locate(true), 400);
