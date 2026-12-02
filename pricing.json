@@ -1,1 +1,1 @@
-{"on": true, "base": 8, "min": 10, "perKm": {"car": 3.5, "moto": 2.5, "tuk": 2, "delivery": 3}, "bases": {"car": 10, "moto": 6, "tuk": 8, "delivery": 8}, "mins": {"car": 15, "moto": 10, "tuk": 10, "delivery": 12}}
+{"on": true, "base": 15, "min": 15, "perKm": {"car": 0, "moto": 0, "tuk": 0, "delivery": 0}, "bases": {"car": 15, "moto": 15, "tuk": 15, "delivery": 15}, "mins": {"car": 15, "moto": 15, "tuk": 15, "delivery": 15}}
