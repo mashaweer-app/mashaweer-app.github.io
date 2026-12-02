@@ -306,8 +306,9 @@ function orderForm(kind) {
     if (geo && map) { const add = () => { try { map.addSource('rt', {type: 'geojson', data: {type: 'Feature', geometry: geo}}); map.addLayer({id: 'rt', type: 'line', source: 'rt', paint: {'line-color': '#2F6FE4', 'line-width': 5, 'line-opacity': .85}}); } catch (e) {} }; map.isStyleLoaded() ? add() : map.once('load', add); }
     if (map) { const bb = new maplibregl.LngLatBounds(a, a).extend(b); map.fitBounds(bb, {padding: 50, maxZoom: 16, duration: 500}); }
     if (box && PR && PR.on) {
-      const k2 = isRide ? draft.vehicle : 'delivery', r = (PR.perKm || {})[k2], bs = (PR.bases || {})[k2] ?? PR.base ?? 0, mn = (PR.mins || {})[k2] ?? PR.min ?? 0, est = 15;
-      box.innerHTML = `<div class="card pbox"><b>السعر: ${est} جنيه</b><div class="hint">سعر ثابت ١٥ جنيه لأي مشوار أو توصيل داخل طهطا. الدفع كاش للسائق.</div></div>`; draft.est = est;
+      const k2 = isRide ? draft.vehicle : 'delivery', r = (PR.perKm || {})[k2], bs = (PR.bases || {})[k2] ?? PR.base ?? 0, mn = (PR.mins || {})[k2] ?? PR.min ?? 0, est = 15, inCity = hav(a, [31.5022, 26.7695]) <= 3.5 && hav(b, [31.5022, 26.7695]) <= 3.5;
+      if (!inCity) { box.innerHTML = `<div class="card pbox"><b>المشوار خارج مدينة طهطا</b><div class="hint">المسافة حوالي ${km.toFixed(1)} كم. السعر بيتحدد حسب المسافة وبتتفق عليه مع السائق.</div></div>`; draft.est = null; return; }
+      box.innerHTML = `<div class="card pbox"><b>السعر: ${est} جنيه</b><div class="hint">سعر ثابت ١٥ جنيه لأي مشوار أو توصيل داخل مدينة طهطا. الدفع كاش للسائق.</div></div>`; draft.est = est;
     }
   };
   const locate = (auto) => {
