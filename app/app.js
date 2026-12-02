@@ -311,7 +311,7 @@ function orderForm(kind) {
     if (map) { const bb = new maplibregl.LngLatBounds(a, a).extend(b); map.fitBounds(bb, {padding: 50, maxZoom: 16, duration: 500}); }
     if (box && PR && PR.on) {
       const k2 = isRide ? draft.vehicle : 'delivery', r = (PR.perKm || {})[k2], bs = (PR.bases || {})[k2] ?? PR.base ?? 0, mn = (PR.mins || {})[k2] ?? PR.min ?? 0, est = tahtaPrice(a, b);
-      if (est == null) { box.innerHTML = `<div class="card pbox"><b>المشوار بعيد عن نطاق الأسعار</b><div class="hint">المسافة حوالي ${km.toFixed(1)} كم. السعر بتتفق عليه مع السائق.</div></div>`; draft.est = null; return; }
+      if (est == null) { box.innerHTML = `<div class="card pbox"><b>السعر بالاتفاق مع السائق</b><div class="hint">المسافة حوالي ${km.toFixed(1)} كم. السعر لسه مش محدد للمنطقة دي، بتتفق عليه مع السائق.</div></div>`; draft.est = null; return; }
       box.innerHTML = `<div class="card pbox"><b>السعر: ${est} جنيه</b><div class="hint">${est === 15 ? 'سعر ثابت ١٥ جنيه داخل مدينة طهطا.' : 'سعر حسب المسافة داخل مركز طهطا.'} الدفع كاش للسائق، والسعر النهائي بتتفقوا عليه إنتم الاتنين.</div></div>`; draft.est = est;
     }
   };
