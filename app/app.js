@@ -267,6 +267,10 @@ const orderCard = o => `<div class="card" data-o="${o.id}"><div class="row"><b>$
 const bindCards = () => $app.querySelectorAll('[data-o]').forEach(c => c.onclick = () => orderView(c.dataset.o));
 
 const hav = (a, b) => { const R = 6371, d = Math.PI / 180, dl = (b[1] - a[1]) * d, dg = (b[0] - a[0]) * d, x = Math.sin(dl / 2) ** 2 + Math.cos(a[1] * d) * Math.cos(b[1] * d) * Math.sin(dg / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+const TC = [31.4982, 26.7640], TV = [["ساحل طهطا", 31.4975, 26.7653, 15], ["شطورة", 31.4828, 26.7689, 15], ["بنهو", 31.5158, 26.747, 15], ["السوالم", 31.5114, 26.7847, 15], ["الحريدية القبلية", 31.4699, 26.7628, 25], ["جزيرة الخزندارية", 31.5284, 26.7682, 25], ["الشيخ زين الدين", 31.5099, 26.8031, 25], ["الصوامعة غرب", 31.5402, 26.7398, 25], ["بنجا", 31.4738, 26.8032, 25], ["الحريدية البحرية", 31.4528, 26.7644, 25], ["بني عمار", 31.5184, 26.7271, 25], ["الشيخ مسعود", 31.4485, 26.7721, 25], ["بني حرب", 31.4451, 26.7965, 35], ["نجع حمد", 31.4313, 26.771, 35], ["الجريدات", 31.437, 26.8013, 35], ["الصوالح", 31.4313, 26.7816, 35], ["الكوم الأصفر", 31.4231, 26.762, 35], ["عرب بخواج", 31.4948, 26.8192, 35], ["الجبيرات", 31.417, 26.7402, 45], ["كوم بدر", 31.4163, 26.7752, 45], ["نزلة القاضي", 31.4169, 26.7733, 45], ["داود", 31.4199, 26.8055, 45], ["نزلة عمارة", 31.4028, 26.7569, 45], ["الشيخ رحومة", 31.4199, 26.7949, 45], ["الصفيحة", 31.4057, 26.7919, 45], ["حاجر مشطا", 31.3742, 26.7956, 60], ["الخزندارية", 31.5399, 26.7865, 45]];
+const tBand = k => k <= 3.5 ? 15 : k <= 6.5 ? 25 : k <= 9.5 ? 35 : k <= 12.5 ? 45 : k <= 17 ? 60 : null;
+const tPt = p => { if (hav(p, TC) <= 3.5) return 15; let b = null, bd = 1e9; TV.forEach(v => { const d = hav(p, [v[1], v[2]]); if (d < bd) { bd = d; b = v; } }); if (b && bd <= 2) return b[3]; return tBand(hav(p, TC) * 1.35); };
+const tahtaPrice = (a, b) => { const x = tPt(a), y = tPt(b); return x == null || y == null ? null : Math.max(x, y); };
 function orderForm(kind) {
   const draft = {kind, fromLL: null, toLL: null, vehicle: 'car'}, isRide = kind === 'ride';
   shell(KIND[kind], `
@@ -306,9 +310,9 @@ function orderForm(kind) {
     if (geo && map) { const add = () => { try { map.addSource('rt', {type: 'geojson', data: {type: 'Feature', geometry: geo}}); map.addLayer({id: 'rt', type: 'line', source: 'rt', paint: {'line-color': '#2F6FE4', 'line-width': 5, 'line-opacity': .85}}); } catch (e) {} }; map.isStyleLoaded() ? add() : map.once('load', add); }
     if (map) { const bb = new maplibregl.LngLatBounds(a, a).extend(b); map.fitBounds(bb, {padding: 50, maxZoom: 16, duration: 500}); }
     if (box && PR && PR.on) {
-      const k2 = isRide ? draft.vehicle : 'delivery', r = (PR.perKm || {})[k2], bs = (PR.bases || {})[k2] ?? PR.base ?? 0, mn = (PR.mins || {})[k2] ?? PR.min ?? 0, est = 15, inCity = hav(a, [31.5022, 26.7695]) <= 3.5 && hav(b, [31.5022, 26.7695]) <= 3.5;
-      if (!inCity) { box.innerHTML = `<div class="card pbox"><b>المشوار خارج مدينة طهطا</b><div class="hint">المسافة حوالي ${km.toFixed(1)} كم. السعر بيتحدد حسب المسافة وبتتفق عليه مع السائق.</div></div>`; draft.est = null; return; }
-      box.innerHTML = `<div class="card pbox"><b>السعر: ${est} جنيه</b><div class="hint">سعر ثابت ١٥ جنيه لأي مشوار أو توصيل داخل مدينة طهطا. الدفع كاش للسائق.</div></div>`; draft.est = est;
+      const k2 = isRide ? draft.vehicle : 'delivery', r = (PR.perKm || {})[k2], bs = (PR.bases || {})[k2] ?? PR.base ?? 0, mn = (PR.mins || {})[k2] ?? PR.min ?? 0, est = tahtaPrice(a, b);
+      if (est == null) { box.innerHTML = `<div class="card pbox"><b>المشوار بعيد عن نطاق الأسعار</b><div class="hint">المسافة حوالي ${km.toFixed(1)} كم. السعر بتتفق عليه مع السائق.</div></div>`; draft.est = null; return; }
+      box.innerHTML = `<div class="card pbox"><b>السعر: ${est} جنيه</b><div class="hint">${est === 15 ? 'سعر ثابت ١٥ جنيه داخل مدينة طهطا.' : 'سعر حسب المسافة داخل مركز طهطا.'} الدفع كاش للسائق، والسعر النهائي بتتفقوا عليه إنتم الاتنين.</div></div>`; draft.est = est;
     }
   };
   const locate = (auto) => {
