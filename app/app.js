@@ -512,12 +512,33 @@ function meView() {
   const u = S.user;
   shell('حسابي', `<div class="card"><b>${esc(u.name)}</b><div class="hint" dir="ltr" style="text-align:right">${esc(u.email)}<br>${esc(u.phone || '')}</div><div class="hint">نوع الحساب: ${u.role === 'driver' ? 'سائق' + (u.vehicle ? ' (' + (u.vehicle === 'moto' ? 'موتوسيكل' : u.vehicle === 'other' ? esc(u.vehicleText || 'أخرى') : 'سيارة') + ')' : '') : 'عميل'}</div></div>
    ${u.role === 'driver' ? `<div class="card"><b>رقم التواصل مع العملاء</b><div class="hint">بيظهر للعميل بعد ما تقبل طلبه، وللمالك. لو سبته فاضي بنستخدم رقم موبايلك.</div><input id="cph" inputmode="numeric" dir="ltr" maxlength="11" value="${esc(u.contactPhone || '')}" placeholder="${esc(u.phone || '01xxxxxxxxx')}"><button class="btn ghost" id="cphs">حفظ رقم التواصل</button></div>` : ''}
+   ${u.role !== 'driver' ? '<button class="btn ghost" id="editp">تعديل البيانات</button>' : ''}
    <button class="btn ghost" id="menu2">القائمة</button>
    <button class="btn ghost" id="out">تسجيل الخروج</button><div class="lock">مشاوير · طهطا</div><div class="hint" dir="ltr" style="text-align:center;font-size:11px;opacity:.7;margin-top:6px">${esc(VER)} · web ${esc(CFG.WEB || '-')} · ${esc(u.role)} · ${esc(u.email)}</div>`, u.role === 'driver' ? {tabs: false, back: () => { tab = 'home'; driverView(); }} : undefined);
   
   const cs = document.getElementById('cphs'); if (cs) cs.onclick = () => { const x = document.getElementById('cph').value.trim(); if (!/^01[0125]\d{8}$/.test(x)) return toast('اكتب رقم موبايل مصري صحيح'); go(api('/me', {contactPhone: x}), r => { S.user = r.user; save(); toast('تم حفظ رقم التواصل'); }); };
+  const ep = document.getElementById('editp'); if (ep) ep.onclick = editProfileView;
   document.getElementById('menu2').onclick = openMenu;
   document.getElementById('out').onclick = logout;
+}
+function editProfileView() {
+  const u = S.user || {};
+  shell('تعديل البيانات', `<div class="card"><b>بياناتك</b><div class="hint">غيّر اسمك أو رقم موبايلك، والتعديل بيتحفظ في حسابك على طول.</div>
+   <label>الاسم</label><input id="epn" maxlength="40" value="${esc(u.name || '')}" placeholder="اكتب اسمك">
+   <label>رقم الموبايل</label><input id="epp" inputmode="numeric" dir="ltr" maxlength="11" value="${esc(u.phone || '')}" placeholder="01xxxxxxxxx">
+   <div class="hint">١١ رقم يبدأ بـ ٠١، وبيستخدم للتواصل في التوصيل.</div>
+   <button class="btn" id="eps">حفظ التعديلات</button>
+   <div class="hint" id="epok" style="display:none;color:var(--green);font-weight:700;text-align:center">تم حفظ البيانات بنجاح</div></div>`, {back: () => { tab = 'me'; route(); }, tabs: false});
+  document.getElementById('eps').onclick = () => {
+    const b = document.getElementById('eps');
+    const n = (document.getElementById('epn').value || '').trim().replace(/\s+/g, ' ');
+    const p = (document.getElementById('epp').value || '').trim();
+    if (n.length < 2 || n.length > 40 || /[<>&"'`\\{}\[\]]/.test(n)) return toast('اكتب اسم صحيح: ٢ إلى ٤٠ حرف من غير رموز');
+    if (!/^01[0125]\d{8}$/.test(p)) return toast('اكتب رقم موبايل مصري صحيح: ١١ رقم يبدأ بـ ٠١');
+    if (n === (u.name || '') && p === (u.phone || '')) return toast('مفيش تغيير في البيانات');
+    b.disabled = true;
+    api('/me', {name: n, phone: p}).then(r => { b.disabled = false; S.user = r.user; save(); const ok = document.getElementById('epok'); if (ok) ok.style.display = 'block'; toast('تم حفظ البيانات بنجاح'); }).catch(er => { b.disabled = false; toast(er.message || 'حصل خطأ، جرّب تاني'); });
+  };
 }
 function hiStars(b) { const n = +b.dataset.s; b.parentNode.querySelectorAll('.sb').forEach(x => x.classList.toggle('on', +x.dataset.s <= n)); }
 function watchBg(on) { try { if (window.AndroidBridge && AndroidBridge.watch) AndroidBridge.watch(on ? S.token : ''); } catch (e) {} }
@@ -613,7 +634,7 @@ applyFs();
 function closeMenu() { const m = document.getElementById('drawer'); if (m) m.remove(); if (window.__backFn === closeMenu) window.__backFn = null; }
 function openMenu() {
   if (document.getElementById('drawer')) return closeMenu();
-  const items = [['user', 'حسابي', () => { tab = 'me'; route(); }], ['help', 'طريقة الاستخدام', () => page('طريقة الاستخدام', PAGES.how)], ...(S.user && S.user.role !== 'driver' ? [['info', 'أماكني المحفوظة', placesView]] : []), ['gear', 'الإعدادات', settingsView],
+  const items = [['user', 'حسابي', () => { tab = 'me'; route(); }], ...(S.user && S.user.role !== 'driver' ? [['edit', 'تعديل البيانات', editProfileView]] : []), ['help', 'طريقة الاستخدام', () => page('طريقة الاستخدام', PAGES.how)], ...(S.user && S.user.role !== 'driver' ? [['info', 'أماكني المحفوظة', placesView]] : []), ['gear', 'الإعدادات', settingsView],
     ['lock', 'سياسة الخصوصية', () => page('سياسة الخصوصية', PAGES.privacy)], ['doc', 'شروط الاستخدام', () => page('شروط الاستخدام', PAGES.terms)], ['info', 'عن مشاوير', () => page('عن مشاوير', PAGES.about)],
     ...(S.user && S.user.admin ? [['user', 'لوحة المالك (السائقين)', adminView], ['doc', 'البلاغات والمشاكل', adminReportsView], ['info', 'موقع التحليلات (للمالك)', () => { location.href = 'https://mashaweer-app.github.io/owner/'; }]] : []), ['mail', 'بلّغ عن مشكلة', problemView], ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout], ['lock', 'حذف حسابي', deleteView]];
   const d = document.createElement('div'); d.id = 'drawer';
@@ -622,7 +643,7 @@ function openMenu() {
   d.querySelector('.dbg').onclick = closeMenu;
   d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => { const f = items[b.dataset.i][2]; closeMenu(); f(); });
 }
-const MI = {user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', help: '<circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', doc: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5h.01"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/>', out: '<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>'};
+const MI = {user: '<circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 4-6 8-6s8 2 8 6"/>', edit: '<path d="M4 20h4l10-10-4-4L4 16z"/><path d="M13.5 6.5l4 4"/>', help: '<circle cx="12" cy="12" r="10"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.4-1 .9-1 1.7M12 17h.01"/>', gear: '<circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/>', lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>', doc: '<path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6M9 13h7M9 17h7"/>', info: '<circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7.5h.01"/>', mail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>', share: '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 10.5l6.8-4M8.6 13.5l6.8 4"/>', out: '<path d="M9 21H5V3h4M16 17l5-5-5-5M21 12H9"/>'};
 function deleteView() {
   shell('حذف الحساب', `<div class="card"><b>حذف حسابي</b><div class="hint">هنمسح اسمك ورقمك وبريدك وكلمة السر ومحادثاتك وعناوين طلباتك. سجل الطلبات بيفضل بدون أي بيانات شخصية. الحذف نهائي ومينفعش نرجّعه.</div>
    <div class="hint">لو عندك طلب شغال، أو إنت سائق وعليك عمولة مستحقة، لازم تخلّصهم الأول.</div>
