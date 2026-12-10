@@ -354,7 +354,7 @@ function orderForm(kind) {
   };
   bindSearch('from'); bindSearch('to');
   document.getElementById('loc').onclick = () => locate(false);
-  fetch('https://mashaweer-app.github.io/pricing.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(r => { PR = r; drawRoute(); }).catch(() => {}); drawRoute();
+  fetch('/pricing.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(r => { PR = r; drawRoute(); }).catch(() => {}); drawRoute();
   window.setTimeout(() => locate(true), 400);
   document.querySelectorAll('#m button').forEach(b => b.onclick = () => { mode = b.dataset.m; document.querySelectorAll('#m button').forEach(x => x.classList.toggle('on', x === b)); });
   const veh = document.getElementById('veh');
@@ -611,7 +611,7 @@ function addEyes() {
 new MutationObserver(addEyes).observe(document.body, {childList: true, subtree: true}); addEyes();
 
 function checkUpdate() {
-  const SITE = 'https://mashaweer-app.github.io';
+  const SITE = location.origin;
   fetch(SITE + '/version.json?t=' + Date.now(), {cache: 'no-store'}).then(r => r.json()).then(v => {
     window.__srv = v.versionCode; if (!SHELL.code || !(Number(v.versionCode) > SHELL.code) || document.getElementById('upd')) return;
     try { if (sessionStorage.getItem('mashaweer.updx') === String(v.versionCode)) return; } catch (e) {}
@@ -626,7 +626,7 @@ checkUpdate(); setInterval(checkUpdate, 600000);
 splash();
 
 // ---------- القائمة والصفحات ----------
-const SITE_URL = 'https://mashaweer-app.github.io/';
+const SITE_URL = location.origin + '/';
 const VER = SHELL.name || CFG.VERSION || '1.14';
 const FS = {s: 0.92, m: 1, l: 1.15, xl: 1.3};
 function applyFs() { try { $app.style.zoom = FS[localStorage.getItem('mashaweer.fs')] || 1; document.body.classList.toggle('dk', localStorage.getItem('mashaweer.theme') === 'dark'); } catch (e) {} }
@@ -636,7 +636,7 @@ function openMenu() {
   if (document.getElementById('drawer')) return closeMenu();
   const items = [['user', 'حسابي', () => { tab = 'me'; route(); }], ...(S.user && S.user.role !== 'driver' ? [['edit', 'تعديل البيانات', editProfileView]] : []), ['help', 'طريقة الاستخدام', () => page('طريقة الاستخدام', PAGES.how)], ...(S.user && S.user.role !== 'driver' ? [['info', 'أماكني المحفوظة', placesView]] : []), ['gear', 'الإعدادات', settingsView],
     ['lock', 'سياسة الخصوصية', () => page('سياسة الخصوصية', PAGES.privacy)], ['doc', 'شروط الاستخدام', () => page('شروط الاستخدام', PAGES.terms)], ['info', 'عن مشاوير', () => page('عن مشاوير', PAGES.about)],
-    ...(S.user && S.user.admin ? [['user', 'لوحة المالك (السائقين)', adminView], ['doc', 'البلاغات والمشاكل', adminReportsView], ['info', 'موقع التحليلات (للمالك)', () => { location.href = 'https://mashaweer-app.github.io/owner/'; }]] : []), ['mail', 'بلّغ عن مشكلة', problemView], ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout], ['lock', 'حذف حسابي', deleteView]];
+    ...(S.user && S.user.admin ? [['user', 'لوحة المالك (السائقين)', adminView], ['doc', 'البلاغات والمشاكل', adminReportsView], ['info', 'موقع التحليلات (للمالك)', () => { location.href = '/owner/'; }]] : []), ['mail', 'بلّغ عن مشكلة', problemView], ['mail', 'تواصل معنا', contactView], ['share', 'مشاركة التطبيق', shareView], ['out', 'تسجيل الخروج', logout], ['lock', 'حذف حسابي', deleteView]];
   const d = document.createElement('div'); d.id = 'drawer';
   d.innerHTML = `<div class="dbg"></div><div class="dpn"><div class="dhd">${LOGO(56)}<b>مشاوير</b><small>${esc(S.user ? S.user.name : '')}</small></div>${items.map((x, i) => `<button data-i="${i}"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${MI[x[0]]}</svg>${x[1]}</button>`).join('')}<div class="lock">الإصدار ${VER}</div></div>`;
   $app.appendChild(d); window.__backFn = closeMenu;
